@@ -107,8 +107,11 @@ test('visual branches freeze the visual and part passage, inherit compact contex
         const compact = env.calls[0];
         assert.equal(compact.tree.thread, null);
         assert.equal(
-            JSON.parse(compact.text.slice(compact.text.indexOf('\n') + 1)).passage,
-            passage,
+            Object.hasOwn(
+                JSON.parse(compact.text.slice(compact.text.indexOf('\n') + 1)),
+                'passage',
+            ),
+            false,
         );
         assert.doesNotMatch(
             JSON.stringify(compact),
@@ -414,8 +417,11 @@ test("a sketch item branches with its sketch's title and the item's label, and o
         assert.deepEqual([child.branch.start, child.branch.end], [start, end]);
         const compact = env.calls[0];
         assert.equal(
-            JSON.parse(compact.text.slice(compact.text.indexOf('\n') + 1)).passage,
-            passage,
+            Object.hasOwn(
+                JSON.parse(compact.text.slice(compact.text.indexOf('\n') + 1)),
+                'passage',
+            ),
+            false,
         );
         assert.doesNotMatch(JSON.stringify(compact), /Untrusted/);
         const summary = (await env.get('/api/state')).trees.find((t) => t.id === child.id);

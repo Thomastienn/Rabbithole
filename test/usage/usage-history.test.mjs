@@ -161,7 +161,7 @@ test('background compaction and diagram calls record actual provider/model per l
     await env.post(`/api/trees/${claude.id}/messages`, { text: 'Show a diagram fixture request' });
     const reply = (await env.get(`/api/trees/${claude.id}`)).messages.at(-1);
     assert.equal((await env.get(`/api/trees/${claude.id}`)).artifacts[0].status, 'ready');
-    // Two explicit branch attempts are two logical compaction calls.
+    // Two branches from the unchanged parent share one logical compaction call.
     for (let i = 0; i < 2; i++)
         JSON.parse(
             await env.post(`/api/trees/${claude.id}/branches`, {
@@ -187,7 +187,6 @@ test('background compaction and diagram calls record actual provider/model per l
         [
             { provider: 'claude', model: 'sonnet', task: 'diagram', ...claudeUsage },
             { provider: 'claude', model: 'sonnet', task: 'chat', ...claudeUsage },
-            { provider: 'claude', model: 'haiku', task: 'compaction', ...claudeUsage },
             { provider: 'claude', model: 'haiku', task: 'compaction', ...claudeUsage },
             { provider: 'claude', model: 'sonnet', task: 'chat', ...claudeUsage }, // failed run still reported its usage
             { provider: 'codex', model: 'fixture-model', task: 'chat', ...none },

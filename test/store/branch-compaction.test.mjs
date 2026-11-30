@@ -89,7 +89,11 @@ test('recursive branches compact fixed ancestor context without reading live anc
                 question: parent.branch.question,
             });
             assert.deepEqual(context.messages, parent.messages);
-            assert.equal(context.passage, body.text);
+            assert.equal(
+                Object.hasOwn(context, 'passage'),
+                false,
+                'one compaction serves every passage',
+            );
             assert.equal(Object.hasOwn(context, 'question'), false);
             assert.doesNotMatch(call.text, /Later root change|Nova has 99 branches|root-thread/);
             assert.equal(call.tree.thread, null);
@@ -255,13 +259,12 @@ test('quick thinking recursively compacts root, child and grandchild context wit
             );
             assert.doesNotMatch(call.text, /Omega|Later parent/);
             const input = JSON.parse(call.text.slice(call.text.indexOf('\n') + 1));
-            assert.deepEqual(Object.keys(input), ['inheritedContext', 'messages', 'passage']);
+            assert.deepEqual(Object.keys(input), ['inheritedContext', 'messages']);
             assert.deepEqual(input.inheritedContext, prior);
             assert.deepEqual(
                 input.messages.map((m) => m.text),
                 parent.messages.map((m) => m.text),
             );
-            assert.equal(input.passage, 'Fact');
             // Full text kept as one paragraph, exact passage and question saved separately.
             assert.equal(child.branch.snapshot, long(compactions.length).replace('\n', ' '));
             assert.ok(child.branch.snapshot.split(' ').length > 150);

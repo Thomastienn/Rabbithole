@@ -124,10 +124,7 @@ test('multipart PDF reaches a fake provider in page order; storage, history and 
     assert.deepEqual(readFileSync(join(folder, pdf.id)), fixture('ordered'));
     assert.equal(readdirSync(folder).length, 5, 'three originals and two extracted images');
     assert.doesNotMatch(calls[0].text, /WRONG hidden OCR/);
-    assert.match(
-        compactionPrompt(store.tree(id), 'An answer.'),
-        /Binary heaps.*ordered.pdf, page 2, image 1/,
-    );
+    assert.match(compactionPrompt(store.tree(id)), /Binary heaps.*ordered.pdf, page 2, image 1/);
 
     // A fresh app tree read exposes only chip metadata; the original PDF downloads as a PDF, never text.
     const tree = await (await fetch(`${origin}/api/trees/${id}`)).json();

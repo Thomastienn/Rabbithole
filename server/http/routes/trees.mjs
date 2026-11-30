@@ -248,7 +248,7 @@ export async function treeRoutes(req, res, url, ctx, body) {
         );
         return json(res, 200, {});
     }
-    // Opening the branch form compacts in the background (it never sees the question); closing cancels.
+    // Opening the branch form compacts in the background (it never sees the passage or question); closing cancels an unfinished run.
     // Only the passage being closed is cancelled, so a close racing the next form's prepare never cancels that one.
     if (action === 'unprepare') {
         if (jobs.get('prepared-compaction', id)?.passage === anchorOf(tree, body)?.text)
@@ -265,10 +265,7 @@ export async function treeRoutes(req, res, url, ctx, body) {
         };
         const { quick, status, error } = await ctx.quickFor(parent);
         if (error) return json(res, status, { error });
-        const prompt = compactionPrompt(tree, anchor.text),
-            prepared = jobs.get('prepared-compaction', id);
-        if (prepared?.input !== JSON.stringify([prompt, quick]) || prepared.failed)
-            ctx.prepare(id, prompt, quick, anchor.text);
+        ctx.prepare(id, compactionPrompt(tree), quick, anchor.text);
         return json(res, 202, {});
     }
     // A brief explanation of a tutor reply passage or a visual part: saved one at once, else one quick thinking call, returned whole.
@@ -370,18 +367,11 @@ export async function treeRoutes(req, res, url, ctx, body) {
             }
             const { quick, status, error } = await ctx.quickFor(parent);
             if (error) return json(res, status, { error });
+            // Every branch reuses the parent's compaction while the parent and quick model are unchanged.
+            const prepared = ctx.prepare(id, compactionPrompt(tree), quick, anchor.text);
             // The child is saved with an empty snapshot that compaction fills once.
-            const prompt = compactionPrompt(tree, anchor.text);
-            // Reuse the form-open compaction only if the parent, passage and quick model are unchanged.
-            const prepared = jobs.get('prepared-compaction', id);
-            const ready =
-                prepared?.input === JSON.stringify([prompt, quick]) && !prepared.failed
-                    ? prepared
-                    : null;
-            if (ready) jobs.remove(ready);
-            else ctx.unprepare(id);
             const child = store.branch(parent, anchor, '');
-            ctx.startCompaction(child.id, prompt, quick, ready);
+            ctx.startCompaction(child.id, prepared);
             return json(res, 201, child);
         }).done;
     }

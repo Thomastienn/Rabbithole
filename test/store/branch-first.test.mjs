@@ -225,9 +225,10 @@ test('branch-first: a failed compaction keeps the child with a readable error; R
                 ['assistant', 'Focused answer.', 'completed'],
             ],
         );
-        // Deleting a failed child still works.
+        // Deleting a failed child still works; a changed parent compacts afresh instead of reusing.
         fail = true;
         compactions = 0;
+        store.message(parent.id, 'user', 'And stems?', 'completed');
         const failed = await branch();
         assert.equal((await post(`${parent.id}/delete`, { conversation: failed.id })).status, 200);
         assert.equal(store.tree(failed.id), undefined);
@@ -238,7 +239,7 @@ test('branch-first: a failed compaction keeps the child with a readable error; R
     }
 });
 
-test('opening the branch form prepares compaction: submit reuses it, cancel aborts it, a changed parent reruns it; every run is in Usage history', async () => {
+test('opening the branch form prepares compaction: every branch from the unchanged parent reuses it, cancel aborts an unfinished run, a changed parent reruns it; every run is in Usage history', async () => {
     const store = new Store(
         join(mkdtempSync(join(tmpdir(), 'rabbithole-prepare-')), 'trees.sqlite'),
     );
@@ -315,21 +316,29 @@ test('opening the branch form prepares compaction: submit reuses it, cancel abor
         assert.match(calls[0].text, /Roots/);
         assert.doesNotMatch(calls[0].text, /Why roots\?/, 'compaction never sees the question');
 
-        // Prepare then cancel aborts the call; no child is created.
+        // Another passage, the same passage again and a free branch reuse the finished compaction.
+        const other = { messageId, start: 6, end: 14, text: 'exchange' };
+        await post(`${parent.id}/prepare`, other);
+        assert.equal((await post(`${parent.id}/unprepare`, other)).status, 200);
+        for (const body of [
+            { ...other, question: 'Why exchange?' },
+            { ...anchor, question: 'Roots again?' },
+            { free: true, question: 'Unrelated?' },
+        ]) {
+            const sibling = await (await post(`${parent.id}/branches`, body)).json();
+            assert.equal(
+                (await compacted(app, origin, sibling.id)).branch.snapshot,
+                'Prepared context 1.',
+            );
+        }
+        assert.equal(calls.length, 1, 'one compaction serves every branch');
+
+        // Once the parent changes, prepare then cancel aborts the call; no child is created.
+        store.message(parent.id, 'user', 'And stems?', 'completed');
         const before = store.list().length;
         await post(`${parent.id}/prepare`, anchor);
         await until(() => calls.length === 2);
-        assert.equal(
-            (
-                await post(`${parent.id}/unprepare`, {
-                    messageId,
-                    start: 6,
-                    end: 14,
-                    text: 'exchange',
-                })
-            ).status,
-            200,
-        );
+        assert.equal((await post(`${parent.id}/unprepare`, other)).status, 200);
         assert.equal(calls[1].aborted, false, 'closing another passage leaves this run');
         assert.equal((await post(`${parent.id}/unprepare`, anchor)).status, 200);
         assert.equal(calls[1].aborted, true);

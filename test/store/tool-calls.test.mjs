@@ -73,7 +73,7 @@ test('compaction for a child receives the parent replies with their tool calls a
     const reply = store.message(id, 'assistant', 'The page says forty-two.', 'completed');
     const output = 'Title: Heaps\n' + 'A heap keeps its smallest key at the root. '.repeat(500);
     store.toolCall(id, reply, call('a', 'done', output));
-    const prompt = compactionPrompt(store.tree(id), 'forty-two');
+    const prompt = compactionPrompt(store.tree(id));
     const data = JSON.parse(prompt.slice(prompt.indexOf('{')));
     assert.deepEqual(data.messages.at(-1).tools, [
         { name: 'read_page', input: { url: 'https://example.com/a' }, output },

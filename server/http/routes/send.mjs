@@ -60,7 +60,7 @@ export async function sendRoute(res, ctx, id, tree, action, body, job) {
             const { quick, status, error } = await ctx.quickFor(tree);
             if (error) return json(res, status, { error });
             if (controller.signal.aborted) return json(res, 409, { error: 'Retry cancelled.' });
-            ctx.startCompaction(id, compactionPrompt(parent, tree.branch.text), quick);
+            ctx.startCompaction(id, ctx.prepare(parent.id, compactionPrompt(parent), quick));
         }
         let attachments;
         try {

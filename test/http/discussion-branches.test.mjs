@@ -70,9 +70,9 @@ test("branching from a classmate's open line saves the line passage and inherits
             snapshot: undefined,
         },
     );
-    // The compaction sees the open discussion's lines and the passage.
+    // The compaction sees the open discussion's lines; the passage stays out, so siblings share it.
     const compaction = JSON.parse(calls[0].prompt.slice(calls[0].prompt.indexOf('\n') + 1));
-    assert.equal(compaction.passage, 'fungus');
+    assert.equal(Object.hasOwn(compaction, 'passage'), false);
     assert.match(JSON.stringify(compaction.messages), /Is the fungus a parasite/);
     // The child's tutor context carries the passage, its speaker and the lines.
     const context = tutorSystem({ ...child, branch: child.branch });

@@ -234,7 +234,7 @@ test('multipart send stores text attachments, delivers them, serves them safely 
     assert.equal(calls.at(-1).tree.messages[0].attachments, undefined);
 
     // Compaction receives the attachment text.
-    assert.match(compactionPrompt(store.tree(id), 'An answer.'), /\[Attached file: heap.py\]/);
+    assert.match(compactionPrompt(store.tree(id)), /\[Attached file: heap.py\]/);
 
     // Asset route: scoped to the conversation, inert content type and disposition.
     const asset = await fetch(`${origin}/api/trees/${id}/attachments/${attachment.id}`);
