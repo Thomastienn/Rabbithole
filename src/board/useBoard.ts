@@ -243,6 +243,8 @@ export function useBoard(conversation: string, messages: Message[], reload: () =
                         ? { ...mic, hearing: m.on, levels: [0.2, 0.2, 0.2, 0.2] }
                         : mic,
                 );
+            // What a held push-to-talk has heard so far shows muted until it is sent.
+            if (m.type === 'partial' && holding.current) setCaption({ text: m.text, muted: true });
             // A spoken question was recognized and sent.
             if (m.type === 'heard') shown(m.text);
         };

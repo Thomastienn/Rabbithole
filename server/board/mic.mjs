@@ -14,6 +14,8 @@ export const SPOKEN =
 // The tutor's own voice from the speakers is left to the browser's echo cancellation (src/board/mic.ts).
 // Push-to-talk: hold(true) stops the tutor and keeps the audio that follows, without voice detection;
 // hold(false) asks what was said. The browser sends audio only while held then.
+// While held, the audio so far is recognized about once a second, one pass at a time, and sent as
+// { type: 'partial', text }, so the learner sees their words as they speak.
 // lang is the board's Voice language, which picks the recognizer (server/board/hearing.mjs).
 export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) {
     let ears = null,
@@ -21,6 +23,8 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
         scoring = Promise.resolve(),
         held = null,
         heldSamples = 0,
+        guessedAt = 0,
+        guessing = null,
         kept = null,
         rest = new Float32Array(0);
     const on = async () => {
@@ -56,6 +60,8 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
     };
     // A hold that comes back empty says so; hands-free, an empty result is noise the detector let through.
     const hear = async (current, said, held = false) => {
+        // One recognition at a time: the last partial finishes first.
+        await guessing;
         const text = await current.models.recognize(said).catch((error) => {
             log(formatLog('warn', 'board', 'recognition failed', { cause: errorCause(error) }));
             return '';
@@ -71,6 +77,23 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
         send({ type: 'heard', text });
         ask(text);
     };
+    const joined = (parts, length) => {
+        const all = new Float32Array(length);
+        parts.reduce((at, s) => (all.set(s, at), at + s.length), 0);
+        return all;
+    };
+    // A partial is dropped once its hold is let go, so it never replaces the question sent.
+    const guess = (current, hold) => {
+        guessedAt = heldSamples;
+        guessing = current.models
+            .recognize(joined(hold, heldSamples))
+            .then(
+                (text) =>
+                    text && held === hold && mic === current && send({ type: 'partial', text }),
+                () => {},
+            )
+            .finally(() => (guessing = null));
+    };
     // Held audio never meets voice detection, even while the last question is still recognized.
     const hold = (down) => {
         const current = mic;
@@ -79,14 +102,13 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
         if (down) {
             if (held) return;
             held = [];
-            heldSamples = 0;
+            heldSamples = guessedAt = 0;
             send({ type: 'hearing', on: true });
             if (busy()) stop(busy());
             return;
         }
         if (!held) return;
-        const said = new Float32Array(heldSamples);
-        held.reduce((at, s) => (said.set(s, at), at + s.length), 0);
+        const said = joined(held, heldSamples);
         held = null;
         send({ type: 'hearing', on: false });
         if (!said.length) return;
@@ -104,7 +126,9 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
         if (held) {
             if (heldSamples + samples.length > 60 * 16000) return;
             heldSamples += samples.length;
-            return void held.push(samples.slice());
+            held.push(samples.slice());
+            if (mic && !guessing && heldSamples - guessedAt >= 16000) guess(mic, held);
+            return;
         }
         const current = mic;
         if (!current) return;

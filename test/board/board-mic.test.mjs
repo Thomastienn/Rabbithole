@@ -100,6 +100,27 @@ test('board mic: a hold that is recognized as nothing says so instead of staying
     assert.match(said.sent.at(-1).notice, /didn't catch that/);
 });
 
+test('board mic: a held question shows what was heard so far, never after it is let go', async () => {
+    const { m, said, audio, ready } = mic('So far');
+    ready();
+    await m.on();
+    m.hold(true);
+    const second = new Array(16000).fill(0.1);
+    audio(...second);
+    await until(() => said.sent.some((e) => e.type === 'partial'));
+    assert.deepEqual(said.sent.at(-1), { type: 'partial', text: 'So far' });
+    audio(...second);
+    m.hold(false);
+    await until(() => said.asked.length);
+    assert.equal(said.heard.length, 3, 'the second partial runs before the question is asked');
+    assert.deepEqual(
+        said.sent.filter((e) => e.type === 'partial').length,
+        1,
+        'the partial still running at release is dropped',
+    );
+    assert.deepEqual(said.sent.at(-1), { type: 'heard', text: 'So far' });
+});
+
 // Lets the recognizer's promise chain settle.
 async function until(done) {
     for (let i = 0; i < 20 && !done(); i++) await new Promise((r) => setImmediate(r));

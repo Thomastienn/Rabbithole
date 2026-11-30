@@ -277,6 +277,7 @@ test('board: a hold pressed again while the last one is recognized keeps its aud
     // Speech and a long pause while still held: voice detection would end the question on its own.
     speak(board, 8, 26);
     board.send({ type: 'hold', on: false });
-    await until(() => hearing.heard.length === 2);
-    assert.deepEqual(hearing.heard, [4 * FRAME, 34 * FRAME]);
+    // Over a second held, a partial is recognized first; the question is the whole hold.
+    await until(() => hearing.heard.at(-1) === 34 * FRAME);
+    assert.equal(hearing.heard[0], 4 * FRAME);
 });

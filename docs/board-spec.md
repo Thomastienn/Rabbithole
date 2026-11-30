@@ -227,7 +227,7 @@ By default the board is **learner-led**: the tutor explains and never quizzes. A
 - **Audio settings:** the browser captures the mic with echo cancellation, noise suppression and auto gain on.
 - **Cutting in:** when voice detection hears about 150 ms of speech while the tutor is speaking, the server sends a stop at once. End of speech is about 800 ms of silence, so a pause between phrases does not split the question. That wait sits in the latency budget, so a spoken question misses 1 s (changed 2026-11-27; 300 ms kept only the first words). Then the utterance is recognized and sent as the learner's message.
 - **Transcribed questions:** the prompt for a spoken question starts with a note that it was transcribed from speech, so the tutor reads misheard words for the meaning intended. The saved and shown question is only what was heard.
-- **Push-to-talk:** with it on, voice detection is replaced by holding Space or the mic button.
+- **Push-to-talk:** with it on, voice detection is replaced by holding Space or the mic button. While held, the audio so far is recognized again about once a second, one pass at a time, and what was heard shows muted on the caption line, so the learner sees their words as they speak. A pass still running at release is dropped; the question is recognized once it ends.
 - **Desktop:** the desktop app must grant the mic permission to the app's own page.
 
 ### Board player (client)
