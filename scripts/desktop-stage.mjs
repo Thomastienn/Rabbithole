@@ -132,6 +132,12 @@ if (import.meta.main) {
                     for (const lib of readdirSync(dir))
                         if (/providers_(cuda|tensorrt)/.test(lib)) rmSync(join(dir, lib));
             }
+    // The Windows installer writes each file on its own, so files the server never reads only slow installs down.
+    // Type declarations and source maps go; the icon and Astryx UI packages are already bundled into dist.
+    for (const name of ['@heroicons', join('@astryxdesign', 'core'), 'lucide-react'])
+        rmSync(join(app, 'node_modules', name), { recursive: true, force: true });
+    for (const file of files(join(app, 'node_modules')))
+        if (/\.(d\.[cm]?ts|map)$/.test(file)) rmSync(file);
     const foreign = foreignBinaries(stage);
     if (foreign.length)
         throw new Error(
