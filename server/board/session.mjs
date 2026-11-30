@@ -240,6 +240,11 @@ export function boardSession(
             // A no-answer turn has no learner message, so it is no familiarity evidence.
             if (current.user) ctx.startVerdicts(id, current.user, current.question, answer);
             ctx.boardSuggestions(id, current.reply, current.question, answer);
+        } else if (status === 'interrupted' && process?.thread) {
+            // A cut-off turn stays in a provider thread (Codex): the next turn keeps its cache and attachments,
+            // and the cut-off note says what went unheard. A rebuild would start a new thread with neither.
+            store.thread(id, process.thread, model);
+            warmedFor = version(store.tree(id));
         } else if (current.sentences.length) {
             // Claude may have stored text the learner never saw. Replay the saved discussion next time.
             store.forgetThread(id);

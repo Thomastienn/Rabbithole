@@ -404,7 +404,8 @@ test('board: leaving mid-reply saves only shown sentences and keeps any usage th
     );
     await opened(connect().ws);
     await until(() => provider.boards[1]?.opened);
-    assert.equal(provider.boards[1].options.thread, null);
+    // The cut-off turn's thread carries on, so the provider keeps its cache.
+    assert.equal(provider.boards[1].options.thread, 'board-session');
     assert.deepEqual(provider.boards[1].options.history.at(-1), {
         role: 'assistant',
         text: 'First idea.\nSecond idea.',
@@ -431,6 +432,7 @@ test('board: sending mid-reply cuts in, saves what was heard and tells the next 
     board.send({ type: 'progress', sentence: first.id, phase: 'end' });
     board.send({ type: 'progress', sentence: second.id, phase: 'start' });
     await until(() => messages(env, id)[1]?.text === 'First idea.\nSecond idea.');
+    process.hold = null;
     board.send({ type: 'ask', text: 'Wait, what is a dot?' });
     assert.equal((await board.next('state')).state, 'idle', 'the reply stops');
     assert.equal((await board.next('state')).state, 'thinking');
@@ -449,9 +451,9 @@ test('board: sending mid-reply cuts in, saves what was heard and tells the next 
         { text: 'First idea.\nSecond idea.', status: 'interrupted', stopped: 'learner' },
     );
     assert.deepEqual(reply.snapshot, [...first.ops, ...second.ops]);
-    await until(() => provider.boards[1]?.asked.length);
-    assert.equal(provider.boards[1].options.history.at(-1).text, 'First idea.\nSecond idea.');
-    const prompt = provider.boards[1].asked[0];
+    await until(() => process.asked.length === 2);
+    assert.equal(provider.boards.length, 1, 'the cut-off turn keeps its process and thread');
+    const prompt = process.asked[1];
     assert.ok(prompt.includes('"Second idea."'), 'the note names the last sentence heard');
     assert.ok(!prompt.includes('Third idea.'));
     assert.ok(prompt.endsWith('\n\nWait, what is a dot?'));
