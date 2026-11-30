@@ -211,7 +211,7 @@ A ready-made control the app gives every visual, such as a button, slider, switc
 _Avoid_: Widget, component, input
 
 **Sketch**:
-A small diagram the tutor writes in its reply from a fixed set of kinds, such as flow, stack, bars or sequence, drawn instantly by the app in its theme. Sketches show the smaller points inside a section, beside the visuals that carry its main ideas. Each drawn item can be asked about the way a visual part can, and a sketch can be expanded into a visual in its place. Sketches are not figures.
+A small diagram the tutor writes in its reply from a fixed set of kinds, such as flow, stack, bars or sequence, drawn instantly by the app in its theme. Sketches are the default picture for any idea with a shape; a visual is drawn only when no sketch can show the idea or the learner should interact with it. Each drawn item can be asked about the way a visual part can, and a sketch can be expanded into a visual in its place. Sketches are not figures.
 _Avoid_: Mini visual, quick visual, diagram
 
 **Board**:
@@ -306,7 +306,7 @@ A single review of one written cut by the smart model, from its code and still f
 _Avoid_: Final pass, whole-video audit
 
 **Visual frequency**:
-The learner's one app-wide choice of how readily the tutor draws visuals and sketches: Sparing, Often, the default, or Only when asked. Often encourages a visual for each distinct concept a picture helps, never forcing one, with sketches added wherever a section has a shape; Only when asked draws either only at the learner's request. It does not affect videos.
+The learner's one app-wide choice of how readily the tutor draws visuals and sketches: Sparing, Often, the default, or Only when asked. Often asks for a sketch wherever a section has a shape and a visual only where no sketch can show the idea; Only when asked draws either only at the learner's request. It does not affect videos.
 _Avoid_: Visual mode, diagram setting
 
 **Install folder**:

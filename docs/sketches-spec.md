@@ -14,7 +14,7 @@ The tutor draws small diagrams itself, called sketches, right in its reply. It w
 
 There are 17 kinds: flow, cycle, stack, tree, timeline, bars, compare, parts, line, venn, plot, sequence, quadrant, pie, equation, grid and spectrum. A sketch demonstrates rather than repeats: its labels carry what the paragraph leaves out, such as real numbers, a worked example or where things sit on a scale.
 
-Sketches sit alongside visuals and do not replace them. A hard idea still gets a visual, and its sub-points get sketches. The learner can point at a sketch item and ask about it. They can also expand a sketch into a full visual in its place, with the sketch one switch away.
+Sketches are the tutor's default picture. A visual is requested only when no sketch kind can show the idea, such as a spatial scene, a real object or something the learner should interact with. (Changed 2026-11-29: in practice Codex wrote no sketches and a visual on nearly every reply, so the owner reversed the earlier rule that sketches sit on top of an unchanged visual density.) The learner can point at a sketch item and ask about it. They can also expand a sketch into a full visual in its place, with the sketch one switch away.
 
 Sketches blend into the chat and stay compact, because a reply carries many of them.
 
@@ -48,8 +48,8 @@ Sketches blend into the chat and stay compact, because a reply carries many of t
 26. As a learner, I want the checks (predict, then reveal) to stay full visuals, so that a check keeps its interaction.
 27. As a learner using a screen reader, I want each sketch read out from its title and items, so that I get the same content as a sighted learner.
 28. As a learner, I want my Visual frequency setting to govern sketches as well as visuals, so that one setting controls how many pictures I get.
-29. As a learner on Often, the default, I want many sketches plus the usual visuals, so that the default gives the most pictures.
-30. As a learner on Sparing, I want sketches only where they clearly help, so that my replies stay mostly text.
+29. As a learner on Often, the default, I want a sketch wherever an idea has a shape and a visual only where no sketch can show it, so that I get many cheap pictures and few slow ones.
+30. As a learner on Sparing, I want sketches only where they clearly help and visuals only where no sketch can show the idea, so that my replies stay mostly text.
 31. As a learner on Only when asked, I want no sketches unless I ask for one, so that the setting means what it says.
 32. As a learner, I want the tutor to remember the sketches it already drew in the conversation, so that later replies can build on them instead of repeating them.
 33. As a learner, I want sketches to cost almost nothing, so that drawing many never makes the tutor slower or my usage heavier in a way I notice.
@@ -121,10 +121,10 @@ Sketches blend into the chat and stay compact, because a reply carries many of t
 
 ### Tutor prompt
 
-- The chat prompt gains the sketch rule. It is inserted after the visual guidance, just before the Visual frequency sentence. The app's visual rules stay word for word, including "Use one visual per idea…". There is no rule balancing sketches against visuals, no cap on any kind, and no list teaching which kind fits which idea. The owner rejected each of these: they took visuals away or read as forced.
-- The rule as accepted (v10). Its kinds list is the table above, written as the prototype's `rule-templates-v6.txt` lists it:
+- The chat prompt gains the sketch rule. It is inserted after the visual guidance, just before the Visual frequency sentence. The visual guidance puts sketches first (changed 2026-11-29): "Visualize structures, processes, quantities, comparisons and ranges with a sketch first: sketches are cheap and instant, so use them freely. Request a visual only when no sketch kind can show the idea, such as a spatial scene, a real object, a geometric construction, or something the learner should play with or step through." Hard ideas lean on more sketches, with a visual only for the part no sketch can show, and "Use at most one visual per idea; show the steps of a complex idea as sketches." The tool path's visual marker rule says the same. There is no rule balancing sketches against visuals, no cap on any kind, and no list teaching which kind fits which idea. The owner rejected each of these: they took visuals away or read as forced.
+- The rule as accepted (v10), with its opening changed on 2026-11-29 from "for the smaller points inside a section, beside the visuals that carry its main ideas" to "your default picture for any idea with a shape, main ideas included". Its kinds list is the table above, written as the prototype's `rule-templates-v6.txt` lists it:
 
-  > Sketches: small diagrams you write yourself for the smaller points inside a section, beside the visuals that carry its main ideas; the app draws them instantly in its theme. A sketch costs about 30 tokens, so use them generously: give each section or paragraph that has a shape its own sketch (steps, a cycle, layers, a hierarchy, parts, a comparison, quantities, a range, dates). A reply with five sections usually has four or five sketches. A sketch can sit anywhere a paragraph can, inside a layout too, and a list or layout still gets its sketch beside it, showing in a shape what it says in words. Before you finish, check each section: one whose idea has a shape carries a sketch. A sketch demonstrates: its labels carry what the paragraph leaves out, such as real numbers, a worked example, who sends what, where things sit on a scale or what each symbol means. Put each right after the text it illustrates. Write a fenced block whose info string is `sketch` and a kind, one item per line, labels under 40 characters, at most 8 items. An optional first line `title: …` names it. Wrap one or two words in *stars* to mark the focus.
+  > Sketches: small diagrams you write yourself, your default picture for any idea with a shape, main ideas included; the app draws them instantly in its theme. A sketch costs about 30 tokens, so use them generously: give each section or paragraph that has a shape its own sketch (steps, a cycle, layers, a hierarchy, parts, a comparison, quantities, a range, dates). A reply with five sections usually has four or five sketches. A sketch can sit anywhere a paragraph can, inside a layout too, and a list or layout still gets its sketch beside it, showing in a shape what it says in words. Before you finish, check each section: one whose idea has a shape carries a sketch. A sketch demonstrates: its labels carry what the paragraph leaves out, such as real numbers, a worked example, who sends what, where things sit on a scale or what each symbol means. Put each right after the text it illustrates. Write a fenced block whose info string is `sketch` and a kind, one item per line, labels under 40 characters, at most 8 items. An optional first line `title: …` names it. Wrap one or two words in *stars* to mark the focus.
   >
   > (the bars example "Why ice floats": `Liquid water at 4 °C: 1.000 g/cm³` and `*Ice* at 0 °C: 0.917 g/cm³`, then "Kinds and their lines:" and the 17 kinds)
   >
@@ -132,8 +132,8 @@ Sketches blend into the chat and stay compact, because a reply carries many of t
 
 - The media-block sentence changes to positive wording. "…; never write a fenced media block." becomes: "Draw a sketch in a ```sketch <kind> block; request a visual with a visual marker, a video with make_video and a discussion with a discussion marker."
 - Visual frequency now governs sketches as well as visuals:
-  - **Often** (accepted, v10). The existing sentence stays and gains: "Sketches sit alongside these visuals, so draw visuals as you normally would and add sketches wherever a section has a shape."
-  - **Sparing** (default wording, not benchmarked). The sentence becomes "draw a visual or a sketch only where it clearly helps".
+  - **Often** (changed 2026-11-29, not benchmarked). The sentence becomes "sketch every section whose idea has a shape. Draw a visual only where no sketch can show the idea or the learner should interact with it; many replies need none."
+  - **Sparing** (default wording, not benchmarked). The sentence becomes "sketch only where it clearly helps, and draw a visual only where no sketch can show the idea".
   - **Only when asked** (default wording, not benchmarked). The sentence becomes "draw no visual or sketch unless the learner asked for one". The sketch rule stays in the prompt, so the tutor knows the format when the learner does ask.
   - Whenever the learner asks for a sketch, the tutor draws one.
 - Checks (predict, then reveal) stay visuals only.
