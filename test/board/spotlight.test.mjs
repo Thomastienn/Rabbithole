@@ -124,6 +124,12 @@ test('board: while the tutor speaks, what its latest sentence drew or named stay
         'a new reply starts in full until a sentence draws or names something',
     );
     await say([circle('r'), pointer('p4', 'r')]);
+    assert.deepEqual(
+        named(),
+        [],
+        'the learner stays on their page while the tutor draws on another',
+    );
+    await board.act(async () => button(board.container, 'Tutor is on Two').click());
     assert.ok(named().length, 'the spotlight comes back with a drawing');
     await until(() => board.q('[data-item="p4"]'));
     assert.equal(passed('p4'), false);

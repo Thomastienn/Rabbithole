@@ -47,22 +47,27 @@ test('board: the strip lists pages with side pages after their parent, and the l
     assert.equal(back(), 'Back to Friction');
     await board.act(async () => button(board.container, 'Back to Friction').click());
     assert.equal(strip()[1], '↳Friction *');
-    assert.deepEqual(views(), [
-        { type: 'view', page: 'c1' },
-        { type: 'view', page: 's1' },
-    ]);
+    // Friction is the tutor's open page, so opening it follows the tutor again.
+    assert.deepEqual(views(), [{ type: 'view', page: 'c1' }, { type: 'view' }]);
     await board.act(async () => button(board.container, 'Page 1').click());
     assert.equal(back(), undefined, 'the first page came from no page');
 
-    // While the tutor draws, its next item brings the view back to its open page and tells the session.
-    await board.act(async () =>
+    // While the tutor draws on another page, the learner's page stays, and a chip follows the tutor again.
+    const follow = () => board.q('.board-follow')?.textContent;
+    await board.act(async () => {
+        board.socket.server({ type: 'state', state: 'speaking' });
         board.socket.server({
             type: 'sentence',
             id: '1',
             text: 'Back on friction.',
             ops: [{ id: 'd2', kind: 'dot', at: [800, 1350] }],
-        }),
-    );
+        });
+    });
+    assert.equal(strip()[0], 'Page 1 *');
+    assert.deepEqual(views().at(-1), { type: 'view', page: 'first' });
+    assert.equal(follow(), 'Tutor is on Friction');
+    await board.act(async () => button(board.container, 'Tutor is on Friction').click());
     assert.equal(strip()[1], '↳Friction *');
     assert.deepEqual(views().at(-1), { type: 'view' });
+    assert.equal(follow(), undefined);
 });

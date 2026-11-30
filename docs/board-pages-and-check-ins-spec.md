@@ -44,7 +44,7 @@ Now and then the tutor **checks in**: after a big idea, or before going back fro
 19. As a learner, I want the tutor to answer on the page I'm looking at when I ask from it, so that my question is answered about what I see.
 20. As a learner, I want the view to slide between pages, so that I see that the tutor moved rather than the board jumping.
 21. As a learner with reduced motion turned on, I want page switches to cross-fade, so that switching is comfortable.
-22. As a learner, I want the view to return to the tutor's page when it draws while I'm looking elsewhere, so that I never miss what it is drawing.
+22. As a learner, I want to stay on the page I opened while the tutor draws on another, with a chip that takes me to the tutor's page, so that I can read back without the board pulling me away.
 23. As a learner, I want to reopen a board on the page the latest reply ended on, so that I carry on where I stopped.
 24. As a learner, I want a board reply in the normal chat view to show a snapshot of the page that reply ended on, so that the snapshot matches what was last said.
 25. As a learner, I want boards I made before pages existed to open with each of their old fresh spaces as an untitled page, so that nothing I saved is lost.
@@ -133,7 +133,7 @@ Now and then the tutor **checks in**: after a big idea, or before going back fro
 ### Board player and view (client)
 
 - **`page` and `open`** each get a share of their sentence's time, as `clear` does today, and the view slides to that page in it, or cross-fades with reduced motion. The pointer starts at the centre of a page it lands on.
-- **The view** follows the tutor's open page while it draws. A learner who opened another page is brought back when the tutor draws its next item, as a learner who scrolled away is today. When the tutor is idle or waiting, the learner's chosen page stays.
+- **The view** follows the tutor's open page while it draws. A learner who opened another page stays there while the tutor draws, and a "Tutor is on <page>" chip at the bottom left follows the tutor again; opening the tutor's page from the strip does too. When the tutor is idle or waiting, the learner's chosen page stays.
 - **The board shows one page at a time.** Scrolling through stacked areas goes, and the page strip replaces it.
 - **The pen** hit-tests only items on the page on screen.
 - **The chat snapshot** renders the page open at the end of its reply.
@@ -176,7 +176,7 @@ Good tests check what the learner gets: what is said, drawn, saved, sent to the 
 - **Board player unit tests:** `page` and `open` taking their share of the sentence time, and the reduced-motion cross-fade. Prior art: `test/board/player.test.mjs` and `test/board/camera.test.mjs`.
 - **Component tests** (`test/board/mountBoard.mjs`, `test/support/render.mjs`):
   - the page strip, opening a page, the back chip and the `view` message
-  - the view returning to the tutor's page when it draws
+  - the view staying on the learner's page while the tutor draws, and the chip following the tutor again
   - the check-in wait cue
   - the chat snapshot showing the reply's page
   - the Check-ins setting
@@ -196,5 +196,5 @@ Good tests check what the learner gets: what is said, drawn, saved, sent to the 
 
 - **The main risk is the model.** With a soft prompt, the tutor may rarely open side pages, or check in too much or too little. Manual runs after the build settle this; any tuning is prompt wording, not app rules.
 - **Untested:** how large the page index grows on a long board, and what it does to the first-sentence latency budget in `docs/board-spec.md`. If it grows too large, list only page titles plus the open page's items.
-- **Default chosen here, open to the owner:** when the learner opens another page while the tutor is drawing, the view goes back to the tutor's page on its next item (story 22). The alternative is to stay on the learner's page and show a "tutor is on <page>" chip.
+- **Decided by the owner on 2026-11-29:** when the learner opens another page while the tutor is drawing, the view stays on the learner's page and a "Tutor is on <page>" chip follows the tutor again (story 22). The first default pulled the view back on the tutor's next item, which kept the learner from reading another page.
 - **Check-in line syntax:** `~> ` was chosen so that it can't be mistaken for `> ` or `?> `. Both the session and the model's format rules depend on it.

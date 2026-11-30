@@ -25,7 +25,7 @@ import TranscriptRail from './TranscriptRail';
 import { useBoard } from './useBoard';
 import BoardItem, { strokePath } from './BoardItem';
 import { follow, slide } from './camera';
-import PageStrip, { BackChip, pagesOf } from './PageStrip';
+import PageStrip, { BackChip, FollowChip, pagesOf } from './PageStrip';
 import PenMarks from './PenMarks';
 import { labelRows } from './player';
 import { dimmed } from './spotlight';
@@ -122,6 +122,9 @@ export default function Board({
     const onScreen = pages.find((p) => p.id === board.view) ?? pages.find((p) => p.id === open);
     const top = onScreen?.top ?? 0;
     const parent = pages.find((p) => p.id === onScreen?.parent);
+    // The tutor's page: opening it follows the tutor again, wherever it goes next.
+    const tutorPage = pages.find((p) => p.id === open);
+    const openPage = (page: string) => board.openPage(page === open ? undefined : page);
     const lit = onScreen?.id === open ? board.lit : undefined;
     const scroller = useRef<HTMLDivElement>(null);
     const followed = useRef<number>(undefined);
@@ -133,9 +136,11 @@ export default function Board({
         followed.current = top;
         return follow(scroller.current, last, top);
     }, [board.items.length, board.at]);
-    // A page the learner opens slides in as a tutor's open does.
+    // A page the learner opens, or the tutor's page they follow again, slides in as a tutor's open does.
+    const viewMounted = useRef(false);
     useLayoutEffect(() => {
-        if (!scroller.current || !board.view) return;
+        if (!viewMounted.current) return void (viewMounted.current = true);
+        if (!scroller.current) return;
         followed.current = top;
         return slide(scroller.current, top, VIEW_MS);
     }, [board.view]);
@@ -249,7 +254,7 @@ export default function Board({
         >
             <div className="board-field">
                 <div className="board-stack">
-                    <PageStrip pages={pages} current={onScreen?.id} open={board.openPage} />
+                    <PageStrip pages={pages} current={onScreen?.id} open={openPage} />
                     <div className={`board${pen ? ' pen-on' : ''}${board.paused ? ' paused' : ''}`}>
                         <div className="board-scroller" ref={scroller}>
                             <svg
@@ -304,7 +309,10 @@ export default function Board({
                                 )}
                             </svg>
                         </div>
-                        {parent && <BackChip parent={parent} open={board.openPage} />}
+                        {parent && <BackChip parent={parent} open={openPage} />}
+                        {tutoring && board.view && tutorPage && board.view !== open && (
+                            <FollowChip page={tutorPage} follow={() => board.openPage()} />
+                        )}
                         {board.replies > 1 && (
                             <div
                                 className="board-steps"

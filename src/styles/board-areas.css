@@ -162,3 +162,7 @@
 .board-back:hover {
     background: var(--color-overlay-hover);
 }
+.board-follow {
+    top: auto;
+    bottom: 12px;
+}

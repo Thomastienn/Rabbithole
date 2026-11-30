@@ -67,13 +67,8 @@ export function useBoard(conversation: string, messages: Message[], reload: () =
                 items: r.items.map((d) => (d.op.kind === 'pointer' ? { ...d, passed: true } : d)),
             })),
         );
-    // The page the learner opened (ADR 0029); none shows the open page. The tutor's next drawn item brings them back.
+    // The page the learner opened (ADR 0029); none shows the open page. It stays while the tutor draws elsewhere.
     const [view, setView] = useState<string>();
-    const viewed = useRef<string>(undefined);
-    const look = (page?: string) => {
-        viewed.current = page;
-        setView(page);
-    };
     // The learner's pen strokes since the last question, by id; they go with the next one.
     const [strokes, setStrokes] = useState<string[]>([]);
     const restored = latest && { text: latest.text.trim().split('\n').at(-1) ?? '', muted: true };
@@ -139,10 +134,6 @@ export function useBoard(conversation: string, messages: Message[], reload: () =
             // A late timer can squeeze an entry to 0 ms, which marks a replayed item, and a replayed pointer is hidden.
             (op, entry) => {
                 const ms = Math.max(entry, 1);
-                if (viewed.current) {
-                    look(undefined);
-                    send({ type: 'view' });
-                }
                 onLast((r) => ({
                     ...r,
                     items: r.items.some((item) => item.op.id === op.id)
@@ -310,9 +301,9 @@ export function useBoard(conversation: string, messages: Message[], reload: () =
         const ws = socket.current;
         if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'unstroke', all }));
     };
-    // The learner opens a page; the session asks from it next (server/board/pen.mjs).
-    const openPage = (page: string) => {
-        look(page);
+    // The learner opens a page, or with none follows the tutor's page again; the session asks from it next (server/board/pen.mjs).
+    const openPage = (page?: string) => {
+        setView(page);
         const ws = socket.current;
         if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'view', page }));
     };

@@ -1,5 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowTurnDownRightIcon, ArrowUturnLeftIcon } from '@heroicons/react/24/outline';
+import {
+    ArrowTurnDownRightIcon,
+    ArrowUturnLeftIcon,
+    PencilIcon,
+} from '@heroicons/react/24/outline';
 import type { Op } from './player';
 
 export type Page = { id: string; title: string; top: number; parent?: string };
@@ -77,6 +81,22 @@ export function BackChip({ parent, open }: { parent: Page; open: (page: string) 
             onClick={() => open(parent.id)}
         >
             <ArrowUturnLeftIcon aria-hidden />
+            <span>{label}</span>
+        </button>
+    );
+}
+
+// While the tutor draws on another page than the one the learner opened, bottom left over the board: follows it again.
+export function FollowChip({ page, follow }: { page: Page; follow: () => void }) {
+    const label = `Tutor is on ${page.title}`;
+    return (
+        <button
+            type="button"
+            className="board-back board-follow"
+            aria-label={label}
+            onClick={follow}
+        >
+            <PencilIcon aria-hidden />
             <span>{label}</span>
         </button>
     );
