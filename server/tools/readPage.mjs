@@ -5,8 +5,6 @@ import { BlockList, isIP } from 'node:net';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { JSDOM } from 'jsdom';
-import { Readability } from '@mozilla/readability';
 
 export const PAGE_SIZE = 20000;
 const MAX_BYTES = 5 * 1024 * 1024,
@@ -131,7 +129,12 @@ export async function body(response, limit) {
     return Buffer.concat(chunks);
 }
 
-function readable(html, url) {
+// jsdom loads about 900 files, so it loads on first use rather than at server start.
+async function readable(html, url) {
+    const [{ JSDOM }, { Readability }] = await Promise.all([
+        import('jsdom'),
+        import('@mozilla/readability'),
+    ]);
     const dom = new JSDOM(html, { url });
     try {
         const document = dom.window.document;
@@ -203,7 +206,7 @@ export async function readPage(
             );
     }
     const raw = bytes.toString('utf8');
-    const page = html ? readable(raw, target.href) : { title: '', text: raw };
+    const page = html ? await readable(raw, target.href) : { title: '', text: raw };
     const text = page.text
         .replace(/[ \t\r]+\n/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
