@@ -11,6 +11,7 @@ import { installCommand } from './providers/install.mjs';
 import { dataDir } from './desktop.mjs';
 import { OpenAI } from './providers/openai.mjs';
 import { createApp } from './app.mjs';
+import { fileLog } from './log.mjs';
 import { localEmbedder } from './media/embedder.mjs';
 import { localHearing } from './board/hearing.mjs';
 import { sandboxSnapshot } from './media/videos.mjs';
@@ -88,6 +89,7 @@ try {
         hearing: localHearing(dir),
         pieceSnapshot: sandboxSnapshot,
         downloads,
+        log: fileLog(join(dir, 'logs', 'server.log')),
     });
     await new Promise((resolve, reject) => {
         app.server.once('error', reject);

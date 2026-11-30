@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
     formatLog,
     errorCause,
     providerError,
     loggedProvider,
     stdoutLog,
+    fileLog,
     requestPath,
 } from '../../server/log.mjs';
 import { requestShape } from '../../server/providers/endpointSettings.mjs';
@@ -75,6 +79,17 @@ test('default sink routes info to stdout and warnings/errors to stderr', (t) => 
     assert.equal(out.length, 1);
     assert.equal(err.length, 2);
     for (const line of [...out, ...err]) assert.equal(line.split('\n').length, 2);
+});
+
+test('file sink keeps every line on disk and rolls over past its size limit', (t) => {
+    t.mock.method(process.stdout, 'write', () => true);
+    const file = join(mkdtempSync(join(tmpdir(), 'rabbithole-log-')), 'logs', 'server.log');
+    const log = fileLog(file, 40);
+    log(formatLog('info', 'media', 'first'));
+    log(formatLog('info', 'media', 'second'));
+    assert.match(readFileSync(file + '.1', 'utf8'), /first/);
+    assert.match(readFileSync(file, 'utf8'), /second/);
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /first/);
 });
 
 test('model logs preserve actual model and unavailable counts, and distinguish cancellation', async () => {

@@ -1,3 +1,5 @@
+import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { validUsage } from './store/usage.mjs';
 import { collectText } from './providers/chatStream.mjs';
 import { withoutPaths } from './media/video-sandbox.mjs';
@@ -66,6 +68,26 @@ export function providerError(error, privateText = []) {
 
 export function stdoutLog(line) {
     (/^\S+ (?:ERROR|WARN) /.test(line) ? process.stderr : process.stdout).write(line + '\n');
+}
+
+// stdoutLog plus an append to file, kept because the desktop app discards the server's output.
+// Past max bytes the file moves to file.1, so at most two files are kept.
+export function fileLog(file, max = 5_000_000) {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    let size = existsSync(file) ? statSync(file).size : 0;
+    return (line) => {
+        stdoutLog(line);
+        try {
+            if (size > max) {
+                renameSync(file, file + '.1');
+                size = 0;
+            }
+            appendFileSync(file, line + '\n', { mode: 0o600 });
+            size += Buffer.byteLength(line) + 1;
+        } catch {
+            // A full or read-only disk must not fail the request being logged; stdout still has the line.
+        }
+    };
 }
 
 export const privateValues = (value) => {
