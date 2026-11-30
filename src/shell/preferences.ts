@@ -83,6 +83,17 @@ export function savedCheckIns(): CheckIns {
     }
 }
 
+// How well the board hears speech: fast unless a larger speech model is chosen in Settings (server/board/hearing.mjs).
+export const SPEECH_QUALITIES = ['fast', 'accurate', 'best'];
+export function savedSpeechQuality() {
+    try {
+        const quality = localStorage.getItem('rabbithole.speech-quality') ?? '';
+        return SPEECH_QUALITIES.includes(quality) ? quality : 'fast';
+    } catch {
+        return 'fast';
+    }
+}
+
 // The board's Voice languages, English first: the keys of the server's voice table (server/board/speech.mjs).
 export const VOICE_LANGUAGES = ['en', 'zh', 'nl', 'fr', 'de', 'it', 'ja', 'pt', 'es'];
 export function savedVoiceLanguage() {
@@ -108,6 +119,7 @@ export function savePreference(
         | 'board-mode'
         | 'check-ins'
         | 'voice-language'
+        | 'speech-quality'
         | 'reading-font'
         | 'interface-font',
     value: string,

@@ -2,11 +2,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-// The board's speech models, each from one pinned commit, their files checked against these SHA-256 hashes and sizes.
-// Moonshine base at int8 recognizes English, Whisper base at int8 every other Voice language; Silero detects voice (docs/board-spec.md).
+// The board's speech models, each from one pinned commit, their files checked against these SHA-256 hashes and sizes,
+// and a recognizer's ONNX precision for each part. At Fast quality Moonshine base recognizes English and Whisper base
+// every other Voice language; Accurate and Best use larger Whispers for every language; Silero detects voice
+// (docs/board-spec.md).
 export const MODELS = {
     'onnx-community/moonshine-base-ONNX': {
         revision: 'b1e9b6aae3c3c7298f10c3798393fdf38e8fbbad',
+        // The int8 encoder ends many clips before their first word, so an 11 s question came back empty; q8 does not.
+        dtype: { encoder_model: 'q8', decoder_model_merged: 'int8' },
         files: {
             'config.json': [
                 'fab7241d1e9fc6c2370c4c6dfb5da79bb54d67ed9ab6b507ac51d29d2abe01d1',
@@ -28,9 +32,9 @@ export const MODELS = {
                 'edaee394565d428ea98a663ae7209cdcfeefc5585c42d7a570ff7c986df2cd15',
                 135735,
             ],
-            'onnx/encoder_model_int8.onnx': [
-                '4edb38db96b52ddee5a3b25d2211bb6394f9a9a2d95f67bce0e8c861da018a4d',
-                20488801,
+            'onnx/encoder_model_quantized.onnx': [
+                '1dd9ab0a7f987113d30affcba5a068d11c8f90fa0223caa3e491ade431ad9751',
+                20513063,
             ],
             'onnx/decoder_model_merged_int8.onnx': [
                 '45febab0347ffbe1326459e092ae20a2cfda10ca33ab018b3c299247284de61b',
@@ -40,6 +44,7 @@ export const MODELS = {
     },
     'onnx-community/whisper-base': {
         revision: '27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c',
+        dtype: { encoder_model: 'int8', decoder_model_merged: 'int8' },
         files: {
             'config.json': [
                 'f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b',
@@ -68,6 +73,74 @@ export const MODELS = {
             'onnx/decoder_model_merged_int8.onnx': [
                 'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b',
                 53693315,
+            ],
+        },
+    },
+    'onnx-community/whisper-small': {
+        revision: '36050c46d777d46dc4b5f43f6d90574fc38f8732',
+        dtype: { encoder_model: 'int8', decoder_model_merged: 'int8' },
+        files: {
+            'config.json': [
+                '457854d452f17661e197d74aee12b8e74fb75ba30ebfaa7426d0d61ea1e08a18',
+                2227,
+            ],
+            'generation_config.json': [
+                'f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0',
+                3893,
+            ],
+            'preprocessor_config.json': [
+                'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d',
+                339,
+            ],
+            'tokenizer.json': [
+                '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566',
+                2480466,
+            ],
+            'tokenizer_config.json': [
+                '2a4c4281cf9f51ac6ccc406fdc711a087afe6530f671fa7b80953edc498275ce',
+                282683,
+            ],
+            'onnx/encoder_model_int8.onnx': [
+                '2601c9eb2d345c5916d4576d36f663a7c96589740fb2273828c48c3fc2c7db75',
+                92326127,
+            ],
+            'onnx/decoder_model_merged_int8.onnx': [
+                'ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9',
+                156750845,
+            ],
+        },
+    },
+    'onnx-community/whisper-large-v3-turbo': {
+        revision: '360ebcde2559d60bb474678be3c1de9ef347d01a',
+        dtype: { encoder_model: 'int8', decoder_model_merged: 'int8' },
+        files: {
+            'config.json': [
+                '35cd83669f75bc2867f3b3a4461850392d5e308cd6ea951c3700539883c28df1',
+                1332,
+            ],
+            'generation_config.json': [
+                '16f95291d2f47c944d3c2b19390bba7965666555c1ea2a0bdc850d1fab45612f',
+                3897,
+            ],
+            'preprocessor_config.json': [
+                '7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711',
+                340,
+            ],
+            'tokenizer.json': [
+                '6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca',
+                2480617,
+            ],
+            'tokenizer_config.json': [
+                '844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389',
+                282843,
+            ],
+            'onnx/encoder_model_int8.onnx': [
+                'e44c0d5cfcc6ad283011602a738fa28dfa1ad7f7540c9503205479072a9cc1ef',
+                644822094,
+            ],
+            'onnx/decoder_model_merged_int8.onnx': [
+                '61481bd3be3a445d5a4b9070e8f8b2c6cc4fbbbbdc9f0e7ed048a132b8b84e0d',
+                439936716,
             ],
         },
     },
@@ -145,13 +218,25 @@ export async function speechFiles(root, progress, download = fetchFile, models =
 }
 
 const VAD = 'onnx-community/silero-vad';
-// The recognizer for a Voice language.
-const recognizer = (lang) =>
-    lang === 'en' ? 'onnx-community/moonshine-base-ONNX' : 'onnx-community/whisper-base';
+const MOONSHINE = 'onnx-community/moonshine-base-ONNX';
+// Speech quality from Settings: Fast keeps the small models, the others trade download size and time for accuracy.
+const LARGER = {
+    accurate: 'onnx-community/whisper-small',
+    best: 'onnx-community/whisper-large-v3-turbo',
+};
+export const SPEECH_QUALITIES = ['fast', ...Object.keys(LARGER)];
+// The recognizer for a Voice language at a speech quality.
+const recognizer = (lang, quality) =>
+    Object.hasOwn(LARGER, quality)
+        ? LARGER[quality]
+        : lang === 'en'
+          ? MOONSHINE
+          : 'onnx-community/whisper-base';
 const modelsFor = (asrModel) => ({ [asrModel]: MODELS[asrModel], [VAD]: MODELS[VAD] });
 
-// The local ears: load(progress, lang) resolves to { detector(), recognize(audio) } once the models for that
-// Voice language are ready; load.downloaded(lang) says whether they are on this computer, by size, without hashing.
+// The local ears: load(progress, lang, quality) resolves to { detector(), recognize(audio) } once the models for that
+// Voice language and speech quality are ready; load.downloaded(lang, quality) says whether they are on this
+// computer, by size, without hashing, and load.size(lang, quality) how many bytes they are.
 // A detector scores one FRAME of 16 kHz audio for voice, 0 to 1, keeping its own state across frames.
 // Loading is shared by every board; a failure is retried on the next load.
 export function localHearing(dir, download) {
@@ -173,9 +258,7 @@ export function localHearing(dir, download) {
                 config: { model_type: 'custom' },
                 dtype: 'int8',
             }),
-            pipeline('automatic-speech-recognition', asrModel, {
-                dtype: { encoder_model: 'int8', decoder_model_merged: 'int8' },
-            }),
+            pipeline('automatic-speech-recognition', asrModel, { dtype: MODELS[asrModel].dtype }),
         ]);
         const sr = new Tensor('int64', [BigInt(RATE)], []);
         return {
@@ -194,8 +277,8 @@ export function localHearing(dir, download) {
             asr,
         };
     };
-    const hearing = (progress, lang = 'en') => {
-        const asrModel = recognizer(lang);
+    const hearing = (progress, lang = 'en', quality = 'fast') => {
+        const asrModel = recognizer(lang, quality);
         if (!loads.has(asrModel)) {
             const listeners = new Set();
             const loading = load(asrModel, listeners).catch((error) => {
@@ -216,7 +299,7 @@ export function localHearing(dir, download) {
                     (
                         await asr(
                             audio,
-                            lang === 'en'
+                            asrModel === MOONSHINE
                                 ? { max_new_tokens: Math.ceil((audio.length / RATE) * 6) + 8 }
                                 : { language: lang, task: 'transcribe', chunk_length_s: 30 },
                         )
@@ -224,14 +307,18 @@ export function localHearing(dir, download) {
             }))
             .finally(() => listeners.delete(progress));
     };
-    hearing.downloaded = async (lang) => {
-        for (const [model, { files }] of Object.entries(modelsFor(recognizer(lang))))
+    hearing.downloaded = async (lang, quality) => {
+        for (const [model, { files }] of Object.entries(modelsFor(recognizer(lang, quality))))
             for (const [name, [, size]] of Object.entries(files)) {
                 const found = await stat(join(root, model, name)).catch(() => null);
                 if (found?.size !== size) return false;
             }
         return true;
     };
+    hearing.size = (lang, quality) =>
+        Object.values(modelsFor(recognizer(lang, quality)))
+            .flatMap(({ files }) => Object.values(files))
+            .reduce((sum, [, size]) => sum + size, 0);
     return hearing;
 }
 

@@ -4,6 +4,7 @@ import { FRAME, utterances } from './hearing.mjs';
 const SPEECH_FAILED =
     "The speech model didn't download. Check your connection, then press the mic to try again.";
 const SPEECH_UNAVAILABLE = 'Voice questions are unavailable here, so type your question.';
+const NOT_HEARD = "I didn't catch that. Hold the mic and say it again.";
 // Goes before a spoken question in the prompt only; the saved and shown question is what was heard.
 export const SPOKEN =
     "(Transcribed from the learner's speech, so words may be misheard: read it for the meaning they intended.)\n\n";
@@ -39,7 +40,7 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
             // A hold let go while the models loaded is asked now.
             const said = kept;
             kept = null;
-            if (said) void hear(mic, said);
+            if (said) void hear(mic, said, true);
         } catch (error) {
             if (ears !== asked) return;
             ears = held = kept = null;
@@ -53,13 +54,20 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
         rest = new Float32Array(0);
         send({ type: 'mic', status: 'off' });
     };
-    const hear = async (current, said) => {
+    // A hold that comes back empty says so; hands-free, an empty result is noise the detector let through.
+    const hear = async (current, said, held = false) => {
         const text = await current.models.recognize(said).catch((error) => {
             log(formatLog('warn', 'board', 'recognition failed', { cause: errorCause(error) }));
             return '';
         });
+        if (mic !== current || closed()) return;
+        if (!text) {
+            if (!held) return;
+            log(formatLog('info', 'board', 'heard nothing', { seconds: said.length / 16000 }));
+            return send({ type: 'notice', notice: NOT_HEARD });
+        }
         // A question typed during recognition already started a turn; this one must not cut it.
-        if (!text || mic !== current || closed() || busy()) return;
+        if (busy()) return;
         send({ type: 'heard', text });
         ask(text);
     };
@@ -82,8 +90,13 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
         held = null;
         send({ type: 'hearing', on: false });
         if (!said.length) return;
-        if (current) void hear(current, said);
-        else kept = said;
+        if (current) return void hear(current, said, true);
+        // A second hold while the models load joins the first, so neither is lost.
+        if (!kept) return void (kept = said);
+        const both = new Float32Array(kept.length + said.length);
+        both.set(kept);
+        both.set(said, kept.length);
+        kept = both;
     };
     // Mic audio: 16 kHz mono float32 samples, cut into Silero frames and scored one at a time.
     const listen = (samples) => {

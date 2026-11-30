@@ -38,8 +38,17 @@ export const NO_ANSWER = [
 // { type: 'mic', status: 'loading' | 'on' | 'off', loaded, total } as the speech models download and the mic turns on or off,
 // { type: 'hearing', on } as the learner starts and stops speaking, and { type: 'heard', text } as a spoken question is sent.
 // lang: the board's Voice language; guided: the learner chose tutor-guided boards in Settings;
-// checkIns: how often the tutor checks in, 'off' | 'sometimes' | 'often'.
-export function boardSession(ctx, id, socket, lang = 'en', guided = false, checkIns = 'sometimes') {
+// checkIns: how often the tutor checks in, 'off' | 'sometimes' | 'often'; quality: the speech quality from Settings,
+// which picks the recognizer with lang (server/board/hearing.mjs).
+export function boardSession(
+    ctx,
+    id,
+    socket,
+    lang = 'en',
+    guided = false,
+    checkIns = 'sometimes',
+    quality = 'fast',
+) {
     const { store, log } = ctx;
     const send = (event) => {
         if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(event));
@@ -497,7 +506,8 @@ export function boardSession(ctx, id, socket, lang = 'en', guided = false, check
         p.length === 2 &&
         p.every((v) => Number.isFinite(v) && Math.abs(v) < 1e5);
     const busy = () => turn;
-    const mic = boardMic(ctx.hearing, lang, {
+    const hearing = ctx.hearing && ((progress, voice) => ctx.hearing(progress, voice, quality));
+    const mic = boardMic(hearing, lang, {
         send: (event) => (event.type === 'hearing' && event.on && answering(), send(event)),
         log,
         ask: (text) => ask(text, 0, [], true),

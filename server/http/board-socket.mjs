@@ -2,6 +2,7 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { boardSession } from '../board/session.mjs';
 import { VOICES } from '../board/speech.mjs';
+import { SPEECH_QUALITIES } from '../board/hearing.mjs';
 
 // One WebSocket per open board at /api/trees/<id>/board (docs/board-spec.md); chat replies stay on server-sent events.
 export function boardSockets(ctx, server) {
@@ -32,8 +33,19 @@ export function boardSockets(ctx, server) {
         const checkIns = ['off', 'often'].includes(url.searchParams.get('check-ins'))
             ? url.searchParams.get('check-ins')
             : 'sometimes';
+        const quality = SPEECH_QUALITIES.includes(url.searchParams.get('stt'))
+            ? url.searchParams.get('stt')
+            : 'fast';
         sockets.handleUpgrade(req, socket, head, (ws) =>
-            boardSession(ctx, id, ws, lang, url.searchParams.get('mode') === 'guided', checkIns),
+            boardSession(
+                ctx,
+                id,
+                ws,
+                lang,
+                url.searchParams.get('mode') === 'guided',
+                checkIns,
+                quality,
+            ),
         );
     });
 }

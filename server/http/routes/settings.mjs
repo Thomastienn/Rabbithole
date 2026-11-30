@@ -30,12 +30,16 @@ export async function settingsRoutes(req, res, url, ctx, body) {
         if (url.pathname === '/api/settings/suggestions')
             return json(res, 200, store.suggestionSettings());
         if (url.pathname === '/api/settings/chat') return json(res, 200, chatDefault());
-        // Whether a Voice language's speech models are on this computer (src/settings/BoardSettings.tsx).
-        if (url.pathname === '/api/settings/voice-models')
+        // Whether a Voice language's speech models at a speech quality are on this computer, and their size
+        // (src/settings/BoardSettings.tsx).
+        if (url.pathname === '/api/settings/voice-models') {
+            const lang = url.searchParams.get('lang');
+            const quality = url.searchParams.get('stt') ?? 'fast';
             return json(res, 200, {
-                downloaded:
-                    (await ctx.hearing?.downloaded?.(url.searchParams.get('lang'))) ?? false,
+                downloaded: (await ctx.hearing?.downloaded?.(lang, quality)) ?? false,
+                bytes: ctx.hearing?.size?.(lang, quality) ?? 0,
             });
+        }
         if (url.pathname === '/api/setup/system') return json(res, 200, systemPackages() ?? {});
         if (url.pathname === '/api/setup/sandbox') return json(res, 200, ctx.sandbox.status());
         if (url.pathname === '/api/settings/smart') return json(res, 200, smart());

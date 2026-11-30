@@ -234,7 +234,7 @@ test('the Board page has Voice language, English by default, push-to-talk on and
     let downloaded = false;
     const calls = fakeServer(t, (path) =>
         path.startsWith('/api/settings/voice-models')
-            ? { downloaded }
+            ? { downloaded, bytes: path.includes('stt=best') ? 1.2 * 2 ** 30 : 80303557 }
             : { first: null, events: [] },
     );
     let dom;
@@ -273,7 +273,7 @@ test('the Board page has Voice language, English by default, push-to-talk on and
     await page.act(async () => options.find((o) => o.textContent.trim() === 'German').click());
     await page.act(async () => dom.frames());
     assert.equal(window.localStorage.getItem('rabbithole.voice-language'), 'de');
-    assert.ok(calls.some((c) => c.path === '/api/settings/voice-models?lang=de'));
+    assert.ok(calls.some((c) => c.path === '/api/settings/voice-models?lang=de&stt=fast'));
     assert.match(
         section().textContent,
         /German needs a larger speech model, about 77 MB\. It downloads the next time you press the mic on a board\./,
@@ -305,4 +305,12 @@ test('the Board page has Voice language, English by default, push-to-talk on and
     assert.equal(mode('Now and then').getAttribute('aria-checked'), 'true', 'check-ins default');
     await page.act(async () => mode('Often').click());
     assert.equal(window.localStorage.getItem('rabbithole.check-ins'), 'often');
+
+    // A larger speech model is chosen here and says its download size until it is on this computer.
+    assert.equal(mode('Fast').getAttribute('aria-checked'), 'true', 'speech quality default');
+    downloaded = false;
+    await page.act(async () => mode('Best').click());
+    assert.equal(window.localStorage.getItem('rabbithole.speech-quality'), 'best');
+    assert.ok(calls.some((c) => c.path === '/api/settings/voice-models?lang=de&stt=best'));
+    assert.match(text(), /Best needs a larger speech model, about 1\.2 GB\./);
 });

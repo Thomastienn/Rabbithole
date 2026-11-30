@@ -509,5 +509,5 @@ test('board: a Voice language other than English speaks, prompts and recognizes 
 
     // Settings asks whether the language's speech models are on this computer.
     const status = await (await env.get('/api/settings/voice-models?lang=de')).json();
-    assert.deepEqual([status, asked.downloaded], [{ downloaded: false }, ['de']]);
+    assert.deepEqual([status, asked.downloaded], [{ downloaded: false, bytes: 0 }, ['de']]);
 });

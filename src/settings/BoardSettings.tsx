@@ -9,6 +9,7 @@ import {
     savePreference,
     savedCheckIns,
     savedPushToTalk,
+    savedSpeechQuality,
     savedTutorGuided,
     savedVoiceLanguage,
     VOICE_LANGUAGES,
@@ -26,6 +27,16 @@ const MODES = [
     { value: 'guided', label: 'Tutor-guided' },
 ];
 
+const QUALITIES = [
+    { value: 'fast', label: 'Fast' },
+    { value: 'accurate', label: 'Accurate' },
+    { value: 'best', label: 'Best' },
+];
+
+// Model sizes in MB as the download shows them.
+const size = (bytes: number) =>
+    bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(1)} GB` : `${Math.round(bytes / 2 ** 20)} MB`;
+
 const CHECK_INS = [
     { value: 'off', label: 'Off' },
     { value: 'sometimes', label: 'Now and then' },
@@ -38,19 +49,23 @@ export default function BoardSettings() {
     const [mode, setMode] = useState(() => (savedTutorGuided() ? 'guided' : 'learner'));
     const [lang, setLang] = useState(savedVoiceLanguage);
     const [checkIns, setCheckIns] = useState<string>(savedCheckIns);
-    // Whether the chosen language's speech models are on this computer; English needs no line either way.
-    const [downloaded, setDownloaded] = useState(true);
+    const [quality, setQuality] = useState(savedSpeechQuality);
+    // The size of the chosen speech models while they are not on this computer; English at Fast needs no line.
+    const [missing, setMissing] = useState(0);
     useEffect(() => {
-        if (lang === 'en') return setDownloaded(true);
+        setMissing(0);
+        if (lang === 'en' && quality === 'fast') return;
         let live = true;
-        setDownloaded(true);
-        api(`/api/settings/voice-models?lang=${lang}`)
-            .then((r: { downloaded: boolean }) => live && setDownloaded(r.downloaded))
+        api(`/api/settings/voice-models?lang=${lang}&stt=${quality}`)
+            .then(
+                (r: { downloaded: boolean; bytes?: number }) =>
+                    live && setMissing(r.downloaded ? 0 : (r.bytes ?? 0)),
+            )
             .catch(() => {});
         return () => {
             live = false;
         };
-    }, [lang]);
+    }, [lang, quality]);
     return (
         <>
             <Section title="Voice">
@@ -71,10 +86,25 @@ export default function BoardSettings() {
                         The language you speak on a board. The tutor answers in it too, in a voice
                         made for it.
                     </Text>
-                    {!downloaded && (
+                </VStack>
+                <VStack gap={2}>
+                    <Choice
+                        label="Speech recognition"
+                        description="How well the board hears you. Accurate and Best mishear less, but their models are bigger and take longer to answer; Best suits a fast computer."
+                        value={quality}
+                        options={QUALITIES}
+                        onChange={(next) => {
+                            setQuality(next);
+                            savePreference('speech-quality', next);
+                        }}
+                    />
+                    {missing > 0 && (
                         <Text type="supporting" color="secondary">
-                            {names.of(lang)} needs a larger speech model, about 77 MB. It downloads
-                            the next time you press the mic on a board.
+                            {quality === 'fast'
+                                ? names.of(lang)
+                                : QUALITIES.find((q) => q.value === quality)?.label}{' '}
+                            needs a larger speech model, about {size(missing)}. It downloads the
+                            next time you press the mic on a board.
                         </Text>
                     )}
                 </VStack>
