@@ -165,5 +165,12 @@ export function boardMic(hearing, lang, { send, log, ask, stop, busy, closed }) 
         const bytes = new Uint8Array(data);
         listen(new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4));
     };
-    return { on, off, audio, hold };
+    // A new speech quality from Settings: a mic that is on or loading loads the new models; a hold meanwhile waits for them.
+    const reload = () => {
+        if (!ears) return;
+        mic = null;
+        rest = new Float32Array(0);
+        void on();
+    };
+    return { on, off, audio, hold, reload };
 }

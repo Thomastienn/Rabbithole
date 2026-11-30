@@ -220,6 +220,7 @@ By default the board is **learner-led**: the tutor explains and never quizzes. A
     - **Fast**, the default: Moonshine base (about 64 MB) for English, Whisper base at int8 (about 77 MB) for every other Voice language
     - **Accurate**: Whisper small at int8 (about 240 MB) for every language
     - **Best**: Whisper large-v3-turbo at int8 (about 1 GB) for every language
+    - **A change reaches an open board** (added 2026-11-30): the board sends it up, and a mic that is on loads the new models, as on its first press.
   - **Silero voice detection (about 1 MB)** for all of them
 - **Moonshine's encoder is q8, not int8** (changed 2026-11-29): the int8 encoder ended many clips before their first word. On an 11 s clip it returned an empty transcript at every length from 2 s up, while the q8 and fp32 encoders transcribed it in full. That is why a held question sometimes sent nothing.
 - **A hold heard as nothing** shows a notice asking the learner to say it again, instead of nothing. Hands-free, an empty result stays silent, since it is usually noise the voice detector let through.

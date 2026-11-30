@@ -11,8 +11,9 @@ import { SPOKEN } from '../../server/board/mic.mjs';
 
 // Fake ears: a frame is speech when its samples are 1; the first load downloads with progress, later ones don't.
 function fakeHearing({ fail = 0, held } = {}) {
-    const hearing = (progress) => {
+    const hearing = (progress, lang, quality) => {
         hearing.loads++;
+        hearing.qualities.push(quality);
         if (hearing.loads <= fail) return Promise.reject(new Error('HTTP 503'));
         if (!hearing.ready) [26e6, 64e6].forEach((n) => progress(n, 64e6));
         hearing.ready = true;
@@ -25,7 +26,7 @@ function fakeHearing({ fail = 0, held } = {}) {
             },
         });
     };
-    return Object.assign(hearing, { loads: 0, ready: false, heard: [] });
+    return Object.assign(hearing, { loads: 0, ready: false, heard: [], qualities: [] });
 }
 
 // Mic audio as the browser sends it: float32 samples, here in odd-sized chunks the server must reframe.
@@ -253,6 +254,26 @@ test('board: holding push-to-talk stops the tutor at once, and letting go asks e
             ['assistant', 'By five degrees.', 'completed'],
         ],
     );
+});
+
+test('board: a speech quality changed in Settings reaches the open board, and an open mic loads its models', async (t) => {
+    const provider = boardProvider([['> By five degrees.\n']]);
+    const hearing = fakeHearing();
+    const { connect } = await setup(t, provider, { app: { hearing } });
+    const board = connect();
+    await opened(board.ws);
+    // With the mic off nothing loads; its first press uses the new quality.
+    board.send({ type: 'stt', quality: 'best' });
+    board.send({ type: 'mic', on: true });
+    await board.next('mic', (m) => m.status === 'on');
+    board.send({ type: 'stt', quality: 'accurate' });
+    board.send({ type: 'stt', quality: 'loud' });
+    await board.next('mic', (m) => m.status === 'on');
+    assert.deepEqual(hearing.qualities, ['best', 'accurate'], 'an unknown quality is ignored');
+    board.send({ type: 'hold', on: true });
+    speak(board, 3, 0);
+    board.send({ type: 'hold', on: false });
+    assert.equal((await board.next('heard')).text, 'Why is there no eclipse every month?');
 });
 
 test('board: a hold pressed again while the last one is recognized keeps its audio from voice detection', async (t) => {

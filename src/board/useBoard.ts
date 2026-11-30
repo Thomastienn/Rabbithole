@@ -9,6 +9,7 @@ import {
     savePreference,
     savedBoardSpeed,
     savedPushToTalk,
+    savedSpeechQuality,
     savedTutorGuided,
 } from '../shell/preferences';
 
@@ -90,6 +91,13 @@ export function useBoard(conversation: string, messages: Message[], reload: () =
     const pushToTalk = savedPushToTalk();
     const ptt = useRef(pushToTalk);
     ptt.current = pushToTalk;
+    // Speech quality, read the same way: a change in Settings reaches the open board, which swaps its speech models.
+    const speechQuality = savedSpeechQuality();
+    useEffect(() => {
+        const ws = socket.current;
+        if (ws?.readyState === WebSocket.OPEN)
+            ws.send(JSON.stringify({ type: 'stt', quality: speechQuality }));
+    }, [speechQuality]);
     const holding = useRef(false);
     const stopMic = () => {
         closeMic.current?.();

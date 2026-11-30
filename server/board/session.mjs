@@ -5,6 +5,7 @@ import { scriptSentences } from './script.mjs';
 import { boardOps } from './ops.mjs';
 import { boardSystem } from './prompt.mjs';
 import { boardMic, SPOKEN } from './mic.mjs';
+import { SPEECH_QUALITIES } from './hearing.mjs';
 import { boardPen } from './pen.mjs';
 import { boardVoicing } from './voicing.mjs';
 import { sessionFillers } from './fillers.mjs';
@@ -23,7 +24,7 @@ export const NO_ANSWER = [
 ];
 
 // One board session per open board: the conversation's own model process, its turns and their saving.
-// Up: { type: 'ask', text }, { type: 'mic', on }, { type: 'hold', on } as push-to-talk is held and let go, and, while on, mic audio as binary frames of 16 kHz mono float32 samples, { type: 'stroke', points } as the learner finishes a pen stroke, { type: 'unstroke', all } as they take back their last stroke or all of them, { type: 'view', page } as the learner opens a board page (no page: the view follows the tutor's page again), { type: 'progress', sentence, phase: 'start' | 'end' | 'late' } as each caption shows and ends, or 1 s after it was due while its voice has not come, and with sentence `filler` as a filler ends, { type: 'leave' }.
+// Up: { type: 'ask', text }, { type: 'mic', on }, { type: 'stt', quality } as the speech quality changes in Settings, { type: 'hold', on } as push-to-talk is held and let go, and, while on, mic audio as binary frames of 16 kHz mono float32 samples, { type: 'stroke', points } as the learner finishes a pen stroke, { type: 'unstroke', all } as they take back their last stroke or all of them, { type: 'view', page } as the learner opens a board page (no page: the view follows the tutor's page again), { type: 'progress', sentence, phase: 'start' | 'end' | 'late' } as each caption shows and ends, or 1 s after it was due while its voice has not come, and with sentence `filler` as a filler ends, { type: 'leave' }.
 // Down: { type: 'state', state: 'idle' | 'thinking' | 'speaking' }, thinking with the turn's user and reply message ids, { type: 'notice', notice },
 // { type: 'sentence', id, text, ops, voiced } with the drawable ops written under it (server/board/ops.mjs),
 // then, when voiced, its group's speech under the group's first sentence id as binary frames (one byte of id length, the id, the audio),
@@ -544,6 +545,10 @@ export function boardSession(
         if (m?.type === 'unstroke') pen.unstroke(m.all === true);
         if (m?.type === 'progress' && typeof m.sentence === 'string') progress(m.sentence, m.phase);
         if (m?.type === 'mic') m.on ? mic.on() : mic.off();
+        if (m?.type === 'stt' && SPEECH_QUALITIES.includes(m.quality) && m.quality !== quality) {
+            quality = m.quality;
+            mic.reload();
+        }
         if (m?.type === 'hold') {
             if (m.on) answering();
             mic.hold(!!m.on);
