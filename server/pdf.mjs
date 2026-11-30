@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AnnotationMode, getDocument, ImageKind, OPS, Util } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
@@ -260,11 +260,11 @@ async function pageParts(page, factory, name, number, imageBudget) {
 export async function pdfParts({ name, bytes }, maxTextBytes) {
     const task = getDocument({
         data: Uint8Array.from(bytes),
-        cMapUrl: join(assets, 'cmaps/'),
+        cMapUrl: `${assets}/cmaps/`,
         cMapPacked: true,
-        standardFontDataUrl: join(assets, 'standard_fonts/'),
-        wasmUrl: join(assets, 'wasm/'),
-        iccUrl: join(assets, 'iccs/'),
+        standardFontDataUrl: `${assets}/standard_fonts/`,
+        wasmUrl: `${assets}/wasm/`,
+        iccUrl: `${assets}/iccs/`,
         useWorkerFetch: false,
         isEvalSupported: false,
         isOffscreenCanvasSupported: false,
