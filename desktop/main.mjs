@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,6 +10,7 @@ import { discordPresence } from './discord.mjs';
 import {
     firstLaunch,
     installedDataDir,
+    launcherEntry,
     moveOldData,
     navigation,
     permitted,
@@ -95,6 +97,23 @@ function offerUpdates(window, restart) {
     autoUpdater.checkForUpdates().catch(() => {});
 }
 
+// Rewritten each launch, so a moved AppImage still opens from the menu; a failure only leaves the menu without it.
+function registerAppImage() {
+    if (process.platform !== 'linux' || !process.env.APPIMAGE) return;
+    try {
+        const share = process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
+        const icons = join(share, 'icons', 'hicolor', '512x512', 'apps');
+        const apps = join(share, 'applications');
+        mkdirSync(icons, { recursive: true });
+        mkdirSync(apps, { recursive: true });
+        const icon = join(icons, 'rabbithole.png');
+        copyFileSync(join(here, 'icons', 'icon.png'), icon);
+        writeFileSync(join(apps, 'rabbithole.desktop'), launcherEntry(process.env.APPIMAGE, icon));
+    } catch (error) {
+        console.error(`Rabbithole could not add its menu entry: ${error.message}`);
+    }
+}
+
 function showError(window, message) {
     if (window.isDestroyed()) return;
     void window.webContents.executeJavaScript(
@@ -163,6 +182,7 @@ function startServer(window, loaded) {
 }
 
 app.whenReady().then(() => {
+    registerAppImage();
     const window = new BrowserWindow({
         width: 1280,
         height: 840,

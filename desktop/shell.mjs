@@ -57,6 +57,25 @@ export const firstLaunch = (cwd, env, dataDir) =>
 export const installedDataDir = (platform, packaged, execPath) =>
     platform === 'win32' && packaged ? win32.join(win32.dirname(execPath), 'data') : null;
 
+// An AppImage registers nowhere by itself, so the app writes its own launcher entry (rofi, GNOME, KDE menus read it).
+// Exec quotes the path and escapes it twice, as the Desktop Entry spec applies string escapes before quoting.
+export function launcherEntry(appImage, icon) {
+    const quoted = `"${appImage.replace(/[\\"`$]/g, '\\$&')}"`.replace(/\\/g, '\\\\').replace(/%/g, '%%');
+    return [
+        '[Desktop Entry]',
+        'Type=Application',
+        'Name=Rabbithole',
+        'Comment=Rabbithole desktop app',
+        // --no-sandbox as in the entry electron-builder puts inside the AppImage.
+        `Exec=${quoted} --no-sandbox %U`,
+        `Icon=${icon}`,
+        'Terminal=false',
+        'StartupWMClass=Rabbithole',
+        'Categories=Education;',
+        '',
+    ].join('\n');
+}
+
 // Same entries with the same sizes, so a copy is known complete before its source is deleted.
 const sameFiles = (a, b) =>
     readdirSync(a, { recursive: true }).every((entry) => {

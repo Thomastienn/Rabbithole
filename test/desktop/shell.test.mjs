@@ -17,6 +17,7 @@ import {
     discordSockets,
     firstLaunch,
     installedDataDir,
+    launcherEntry,
     moveOldData,
     navigation,
     permitted,
@@ -262,4 +263,20 @@ test('Discord sockets are named pipes on Windows and include the Flatpak and Sna
     assert.equal(linux[0], '/run/user/1000/discord-ipc-0');
     assert.ok(linux.includes('/run/user/1000/app/com.discordapp.Discord/discord-ipc-0'));
     assert.ok(linux.includes('/run/user/1000/snap.discord/discord-ipc-9'));
+});
+
+test('the AppImage menu entry opens the AppImage at its path, quoted and escaped', () => {
+    const entry = launcherEntry(
+        '/home/a/Apps/Rabbit hole.AppImage',
+        '/home/a/.local/share/icons/rabbithole.png',
+    );
+    assert.match(entry, /^\[Desktop Entry\]\n/);
+    assert.match(entry, /\nExec="\/home\/a\/Apps\/Rabbit hole\.AppImage" --no-sandbox %U\n/);
+    assert.match(entry, /\nIcon=\/home\/a\/\.local\/share\/icons\/rabbithole\.png\n/);
+    assert.match(entry, /\nStartupWMClass=Rabbithole\n/);
+    // Quote rule escapes $ and ", then the string rule doubles every backslash; % becomes %%.
+    assert.match(
+        launcherEntry('/a/$x"100%.AppImage', 'i'),
+        /\nExec="\/a\/\\\\\$x\\\\"100%%\.AppImage" /,
+    );
 });
