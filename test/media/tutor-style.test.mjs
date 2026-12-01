@@ -175,9 +175,10 @@ test('the tool-path tutor prompt stays within the budget before learner data', a
     // The concept mark sentences (ADR 0023) are allowed on top: 239 characters.
     // The i-have-adhd skill (Rabbithole-adh.1) is allowed on top, as written.
     // The accepted sketch rule and Often guidance add 3,083 characters; the sketch-first visual wording 94 more;
-    // the wording that visuals complement sketches rather than stand in for them 241 more.
+    // the wording that visuals complement sketches rather than stand in for them 241 more;
+    // naming when to reach for a visual (lost learner, long chain, demonstration) 319 more.
     const MARKER_BEFORE =
-        9987 + 6121 + BOLD.length + TEACHING + 239 + 3083 + 94 + 241 + ADHD_SKILL.length + 2;
+        9987 + 6121 + BOLD.length + TEACHING + 239 + 3083 + 94 + 241 + 319 + ADHD_SKILL.length + 2;
     for (const prompt of [native, text])
         assert.ok(prompt.length + definitions.length <= MARKER_BEFORE, `${prompt.length}`);
     assert.ok(native.includes(MEMORY_RULE));
