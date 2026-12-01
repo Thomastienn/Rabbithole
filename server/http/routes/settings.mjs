@@ -3,6 +3,14 @@ import { EndpointError } from '../../providers/openai.mjs';
 import { DEFAULT_TUTOR_STYLE, VISUAL_FREQUENCY } from '../../media/tutor-instructions.mjs';
 import { systemPackages } from '../../media/manim.mjs';
 import { MEMORY_NOTE_LIMIT, tooLong } from '../../tools/memoryNote.mjs';
+import { VOICES, VOICE_SAMPLES } from '../../board/speech.mjs';
+
+// Whether voice is one of Edge's voices for a Voice language; anything else would reach the speech service's SSML.
+const listedVoice = async (ctx, lang, voice) =>
+    typeof lang === 'string' &&
+    Object.hasOwn(VOICES, lang) &&
+    (await ctx.voices.list(lang)).some((v) => v.name === voice);
+const VOICES_OFFLINE = 'Could not reach the voice service. Check your connection and try again.';
 
 // Model profiles, chat, smart and suggestion settings, video mode, visual frequency, and custom endpoints.
 export async function settingsRoutes(req, res, url, ctx, body) {
@@ -39,6 +47,33 @@ export async function settingsRoutes(req, res, url, ctx, body) {
                 downloaded: (await ctx.hearing?.downloaded?.(lang, quality)) ?? false,
                 bytes: ctx.hearing?.size?.(lang, quality) ?? 0,
             });
+        }
+        // A Voice language's chosen voice and every Edge voice for it (src/settings/BoardSettings.tsx).
+        if (url.pathname === '/api/settings/voices') {
+            const lang = url.searchParams.get('lang');
+            if (!Object.hasOwn(VOICES, lang))
+                return json(res, 400, { error: 'Choose a listed Voice language.' });
+            try {
+                const voices = await ctx.voices.list(lang);
+                return json(res, 200, { voice: store.voice(lang) ?? VOICES[lang], voices });
+            } catch {
+                return json(res, 502, { error: VOICES_OFFLINE });
+            }
+        }
+        // A voice saying its Voice language's sample, as MP3.
+        if (url.pathname === '/api/settings/voice-sample') {
+            const voice = url.searchParams.get('voice') ?? '';
+            const lang = voice.split('-')[0];
+            try {
+                if (!(await listedVoice(ctx, lang, voice)))
+                    return json(res, 400, { error: 'Choose a listed voice.' });
+                const audio = await ctx.voices.sample(voice, VOICE_SAMPLES[lang]);
+                res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
+                res.end(audio);
+                return true;
+            } catch {
+                return json(res, 502, { error: VOICES_OFFLINE });
+            }
         }
         if (url.pathname === '/api/setup/system') return json(res, 200, systemPackages() ?? {});
         if (url.pathname === '/api/setup/sandbox') return json(res, 200, ctx.sandbox.status());
@@ -140,6 +175,18 @@ export async function settingsRoutes(req, res, url, ctx, body) {
         if (!['quality', 'saving'].includes(body?.mode))
             return json(res, 400, { error: 'Choose Quality or Saving as the video mode.' });
         return json(res, 200, { mode: store.saveVideoMode(body.mode) });
+    }
+    if (url.pathname === '/api/settings/voices') {
+        try {
+            if (!(await listedVoice(ctx, body?.lang, body?.voice)))
+                return json(res, 400, {
+                    error: 'Choose a listed voice for a listed Voice language.',
+                });
+        } catch {
+            return json(res, 502, { error: VOICES_OFFLINE });
+        }
+        store.saveVoice(body.lang, body.voice);
+        return json(res, 200, { voice: store.voice(body.lang) });
     }
     if (url.pathname === '/api/settings/visual-frequency') {
         if (!Object.hasOwn(VISUAL_FREQUENCY, body?.frequency))

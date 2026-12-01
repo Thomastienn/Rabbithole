@@ -5,6 +5,7 @@ import { Switch } from '@astryxdesign/core/Switch';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Section } from './InterfaceSettings';
 import Choice from './Choice';
+import VoicePicker from './VoicePicker';
 import {
     savePreference,
     savedCheckIns,
@@ -87,6 +88,7 @@ export default function BoardSettings() {
                         made for it.
                     </Text>
                 </VStack>
+                <VoicePicker lang={lang} />
                 <VStack gap={2}>
                     <Choice
                         label="Speech recognition"

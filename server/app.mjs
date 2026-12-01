@@ -77,6 +77,8 @@ export function createApp({
     videoEmbed = null,
     // Makes a board session's speech client for a Voice language (server/board/speech.mjs); off in tests, so boards play captions only.
     speech = null,
+    // Lists Edge's voices and makes their Settings samples (server/board/speech.mjs edgeVoices); off in tests.
+    voices = null,
     // Writes the board's filler words with the quick thinking model (server/board/fillers.mjs); off in tests like verdicts.
     // Tests pass a fake (tree, prompt, signal) => words instead.
     fillers = false,
@@ -125,6 +127,7 @@ export function createApp({
         videoManim,
         videoEmbed,
         speech,
+        voices,
         fillers,
         hearing,
         boardClock,

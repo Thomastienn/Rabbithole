@@ -7,6 +7,8 @@ import { generateDiagram } from '../../media/diagram-generator.mjs';
 import { generateVisual } from '../../media/visuals.mjs';
 import { generateVideo, videoCall, videoEngines, mediaPath } from '../../media/videos.mjs';
 import { exportVideo } from '../../media/video-export.mjs';
+import { edgeNarration } from '../../media/narration.mjs';
+import { VOICES } from '../../board/speech.mjs';
 import { sandboxMissing } from '../../media/video-sandbox.mjs';
 import { PHASES } from '../../media/cut-state.mjs';
 import { workRoot, videoWork, readSaved } from '../../media/video-workspace.mjs';
@@ -153,6 +155,8 @@ export function mediaJobs(ctx) {
                         }).generate(...args),
                 });
                 const writerCapable = await ctx.toolCapable(chat).catch(() => false);
+                // Every cut of this attempt keeps the English voice chosen as it starts.
+                const voice = store.voice('en') ?? VOICES.en;
                 await generateVideo(
                     {
                         dir,
@@ -174,7 +178,9 @@ export function mediaJobs(ctx) {
                             manim: ctx.videoManim,
                         }),
                         store,
-                        narrate: ctx.videoNarrate,
+                        narrate:
+                            ctx.videoNarrate ??
+                            ((script, signal) => edgeNarration(script, signal, undefined, voice)),
                         timeout: ctx.videoTimeout,
                         embed: ctx.videoEmbed,
                         stills: () => ctx.pieceStills.fill(),

@@ -2,11 +2,11 @@ import { createRequire } from 'node:module';
 import WebSocket from 'ws';
 
 const require = createRequire(import.meta.url);
-const { Constants } = require('@andresaya/edge-tts');
+const { Constants, EdgeTTS } = require('@andresaya/edge-tts');
 const protocol = require('@andresaya/edge-tts/dist/core/protocol.js');
 
-// One fixed voice per Voice language (docs/board-spec.md); videos keep their own voice.
-// The keys are also the Settings list (src/shell/preferences.ts VOICE_LANGUAGES).
+// The default voice per Voice language (docs/board-spec.md), until one is chosen in Settings; videos narrate
+// with the English one. The keys are also the Settings list (src/shell/preferences.ts VOICE_LANGUAGES).
 export const VOICES = {
     en: 'en-US-AriaNeural',
     zh: 'zh-CN-XiaoxiaoNeural',
@@ -18,6 +18,58 @@ export const VOICES = {
     pt: 'pt-BR-FranciscaNeural',
     es: 'es-ES-ElviraNeural',
 };
+// What a voice says when the learner tries it in Settings, in its Voice language.
+export const VOICE_SAMPLES = {
+    en: "Hi, I'm your tutor. Let's work this out together.",
+    zh: '你好，我是你的导师。我们一起来弄明白吧。',
+    nl: 'Hoi, ik ben je tutor. Laten we dit samen uitzoeken.',
+    fr: 'Bonjour, je suis ton tuteur. Voyons cela ensemble.',
+    de: 'Hallo, ich bin dein Tutor. Lass uns das gemeinsam herausfinden.',
+    it: 'Ciao, sono il tuo tutor. Scopriamolo insieme.',
+    ja: 'こんにちは、あなたのチューターです。一緒に考えてみましょう。',
+    pt: 'Olá, eu sou seu tutor. Vamos descobrir isso juntos.',
+    es: 'Hola, soy tu tutor. Vamos a descubrirlo juntos.',
+};
+
+// Edge's voices for a Voice language, from Microsoft's voice list fetched once per server run, and each voice's
+// sample as MP3, kept once made; a failed fetch is tried again next time.
+export function edgeVoices(client = new EdgeTTS()) {
+    let all = null;
+    const samples = new Map();
+    return {
+        async list(lang) {
+            all ??= client.getVoices().catch((error) => {
+                all = null;
+                throw error;
+            });
+            return (await all)
+                .filter((v) => v.Locale?.startsWith(`${lang}-`))
+                .map((v) => ({
+                    name: v.ShortName,
+                    label: v.DisplayName.replace(/(?<=\S)Multilingual$/, ' Multilingual'),
+                    locale: v.LocaleName,
+                    gender: v.Gender,
+                }));
+        },
+        sample(voice, text) {
+            if (!samples.has(voice))
+                samples.set(
+                    voice,
+                    client
+                        .generate(text, voice, {
+                            timeout: 15000,
+                            outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
+                        })
+                        .then((result) => result.audio)
+                        .catch((error) => {
+                            samples.delete(voice);
+                            throw error;
+                        }),
+                );
+            return samples.get(voice);
+        },
+    };
+}
 // Firefox's MediaSource plays WebM Opus but not MP3 (src/board/voice.ts).
 const FORMAT = 'webm-24khz-16bit-mono-opus';
 // edge-tts fails in bursts with sockets that open but send nothing (docs/board-spec.md).

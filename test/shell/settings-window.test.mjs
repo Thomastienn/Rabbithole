@@ -235,7 +235,9 @@ test('the Board page has Voice language, English by default, push-to-talk on and
     const calls = fakeServer(t, (path) =>
         path.startsWith('/api/settings/voice-models')
             ? { downloaded, bytes: path.includes('stt=best') ? 1.2 * 2 ** 30 : 80303557 }
-            : { first: null, events: [] },
+            : path.startsWith('/api/settings/voices')
+              ? { voice: '', voices: [] }
+              : { first: null, events: [] },
     );
     let dom;
     const page = await render(settings(), (w) => (dom = ui(w)));
@@ -313,4 +315,59 @@ test('the Board page has Voice language, English by default, push-to-talk on and
     assert.equal(window.localStorage.getItem('rabbithole.speech-quality'), 'best');
     assert.ok(calls.some((c) => c.path === '/api/settings/voice-models?lang=de&stt=best'));
     assert.match(text(), /Best needs a larger speech model, about 1\.2 GB\./);
+});
+
+test('the Board page lists the Voice language’s voices, plays a sample without choosing it, and saves a picked voice', async (t) => {
+    const voices = [
+        {
+            name: 'en-US-AriaNeural',
+            label: 'Aria',
+            locale: 'English (United States)',
+            gender: 'Female',
+        },
+        {
+            name: 'en-GB-RyanNeural',
+            label: 'Ryan',
+            locale: 'English (United Kingdom)',
+            gender: 'Male',
+        },
+    ];
+    const calls = fakeServer(t, (path) =>
+        path.startsWith('/api/settings/voices')
+            ? { voice: 'en-US-AriaNeural', voices }
+            : { first: null, events: [] },
+    );
+    // A stand-in for the browser's audio element that records what it was asked to play.
+    const played = [];
+    globalThis.Audio = class {
+        constructor(src) {
+            played.push(src);
+        }
+        play = async () => {};
+        pause() {}
+    };
+    t.after(() => delete globalThis.Audio);
+    const page = await render(settings(), ui);
+    t.after(page.cleanup);
+    await page.act(async () => document.getElementById('settings-board').click());
+    const radio = (voice) => page.container.querySelector(`input[type=radio][value="${voice}"]`);
+    const ryan = 'en-GB-RyanNeural',
+        aria = 'en-US-AriaNeural';
+    assert.match(page.container.textContent, /English \(United Kingdom\) · Male/);
+    assert.equal(radio(ryan).checked, false);
+    assert.equal(radio(aria).checked, true, 'the chosen voice');
+
+    await page.act(async () =>
+        page.container.querySelector('[aria-label="Play a sample of Ryan"]').click(),
+    );
+    assert.deepEqual(played, ['/api/settings/voice-sample?voice=en-GB-RyanNeural']);
+    assert.equal(radio(aria).checked, true, 'a sample does not choose');
+    assert.ok(!calls.some((c) => c.init?.method === 'POST'));
+
+    await page.act(async () => radio(ryan).click());
+    assert.equal(radio(ryan).checked, true);
+    assert.deepEqual(calls.find((c) => c.init?.method === 'POST').body, {
+        lang: 'en',
+        voice: 'en-GB-RyanNeural',
+    });
 });

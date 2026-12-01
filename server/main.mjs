@@ -19,7 +19,7 @@ import { searxngDownload } from './searxng.mjs';
 import { pythonTool } from './tools/python.mjs';
 import { downloadManager } from './downloads.mjs';
 import { videoTools } from './media/video-tools.mjs';
-import { edgeSpeech, VOICES } from './board/speech.mjs';
+import { edgeSpeech, edgeVoices, VOICES } from './board/speech.mjs';
 
 process.umask(0o077);
 const dir = resolve(process.env.RABBITHOLE_DATA_DIR ?? dataDir());
@@ -84,7 +84,8 @@ try {
         searxng: searxng.status,
         python: pythonTool({ dir }),
         videoEmbed: embed,
-        speech: (lang) => edgeSpeech(VOICES[lang]),
+        speech: (lang) => edgeSpeech(store.voice(lang) ?? VOICES[lang]),
+        voices: edgeVoices(),
         fillers: true,
         hearing: localHearing(dir),
         pieceSnapshot: sandboxSnapshot,

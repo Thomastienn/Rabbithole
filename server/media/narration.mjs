@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { cutAudio } from './video-workspace.mjs';
 
 const run = promisify(execFile);
-export async function edgeNarration(script, signal, client) {
+// voice: the English voice chosen in Settings (server/board/speech.mjs VOICES).
+export async function edgeNarration(script, signal, client, voice = 'en-US-AriaNeural') {
     client ??= new (await import('@andresaya/edge-tts')).EdgeTTS();
     // The pinned client's clock-recovery hook otherwise retries a failed handshake.
     client.recoverHandshake = async () => false;
     try {
-        return await client.generate(script, 'en-US-AriaNeural', {
+        return await client.generate(script, voice, {
             signal,
             timeout: 30000,
             outputFormat: 'audio-24khz-48kbitrate-mono-mp3',

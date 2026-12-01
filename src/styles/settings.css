@@ -175,6 +175,12 @@
     font-weight: 400;
     color: var(--color-text-secondary);
 }
+/* Voice: up to about 6 voices show, the rest scroll; English and Spanish list over 40. */
+.settings-voices {
+    max-width: 480px;
+    max-height: 320px;
+    overflow-y: auto;
+}
 /* Branch family inks (mockup .inks): a short length of each line, then its name. */
 .settings-inks {
     display: flex;

@@ -211,6 +211,10 @@ export function open(path) {
         this.db.exec(
             "CREATE TABLE IF NOT EXISTS video_mode (id INTEGER PRIMARY KEY CHECK(id=1), mode TEXT NOT NULL CHECK(mode IN ('quality','saving')))",
         );
+        // The speech voice chosen per Voice language; no row means its default (server/board/speech.mjs VOICES).
+        this.db.exec(
+            'CREATE TABLE IF NOT EXISTS voices (lang TEXT PRIMARY KEY, voice TEXT NOT NULL)',
+        );
         // Visual frequency: no row means Often.
         this.db.exec(
             "CREATE TABLE IF NOT EXISTS visual_frequency (id INTEGER PRIMARY KEY CHECK(id=1), frequency TEXT NOT NULL CHECK(frequency IN ('sparing','often','only-asked')))",

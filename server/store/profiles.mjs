@@ -247,6 +247,16 @@ export const profiles = {
             .run(mode);
         return this.videoMode();
     },
+    voice(lang) {
+        return this.db.prepare('SELECT voice FROM voices WHERE lang=?').get(lang)?.voice ?? null;
+    },
+    saveVoice(lang, voice) {
+        this.db
+            .prepare(
+                'INSERT INTO voices(lang,voice) VALUES(?,?) ON CONFLICT(lang) DO UPDATE SET voice=excluded.voice',
+            )
+            .run(lang, voice);
+    },
     visualFrequency() {
         return (
             this.db.prepare('SELECT frequency FROM visual_frequency WHERE id=1').get()?.frequency ??
