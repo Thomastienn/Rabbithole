@@ -45,7 +45,7 @@ export function useChatTargets({ overview }: Pick<ChatState, 'overview'>, tree: 
                 `.focused-chat [data-artifact="${CSS.escape(figureTarget.artifact)}"]`,
             );
             if (figure && document.activeElement !== figure) figure.focus({ preventScroll: true });
-            figure?.scrollIntoView({ block: 'center' });
+            if (figure) hold(figure, 'center');
             if (++frames < 12) frame = requestAnimationFrame(tick);
             else setFigureTarget(undefined);
         };
@@ -76,13 +76,13 @@ export function useChatTargets({ overview }: Pick<ChatState, 'overview'>, tree: 
                     : undefined;
             if (passage) {
                 if (document.activeElement !== passage) passage.focus({ preventScroll: true });
-                passage.scrollIntoView({ block: 'center' });
-            } else {
-                if (message && document.activeElement !== message) {
+                hold(passage, 'center');
+            } else if (message) {
+                if (document.activeElement !== message) {
                     message.tabIndex = -1;
                     message.focus({ preventScroll: true });
                 }
-                message?.scrollIntoView({ block: 'start' });
+                hold(message, 'start');
             }
             if (++frames < 12) frame = requestAnimationFrame(tick);
             else {
@@ -174,6 +174,12 @@ export function markWords(root: Element, words: string[]) {
     setTimeout(() => {
         if (CSS.highlights.get('search-match') === mine) CSS.highlights.delete('search-match');
     }, 2000);
+}
+
+// ChatLayout's follow spring can run after this frame's scroll and put it back; firing its scroll listener now shows it the move up, so it stops following.
+function hold(target: HTMLElement, block: ScrollLogicalPosition) {
+    target.scrollIntoView({ block });
+    target.closest('.astryx-chat-layout')?.dispatchEvent(new Event('scroll'));
 }
 
 export type ChatTargets = ReturnType<typeof useChatTargets>;

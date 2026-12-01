@@ -8,18 +8,24 @@ const { useChatTargets, REVEAL_MS } = await import('../../src/chat/useChatTarget
 
 // The parent reply, with the branched passage marked when it is still there.
 async function goBack(t, marked) {
-    let dom, targets;
+    let dom,
+        targets,
+        layoutScrolls = 0;
     function Fixture() {
         targets = useChatTargets({ overview: false }, { id: 'p' });
         return h(
             'div',
             { className: 'focused-chat' },
-            h('div', { 'data-chat-message': 'm0' }, 'Earlier reply'),
             h(
                 'div',
-                { 'data-chat-message': 'm1' },
-                'Light bends by ',
-                marked ? h('mark', { tabIndex: -1 }, 'refraction') : 'reflection',
+                { className: 'astryx-chat-layout', onScroll: () => layoutScrolls++ },
+                h('div', { 'data-chat-message': 'm0' }, 'Earlier reply'),
+                h(
+                    'div',
+                    { 'data-chat-message': 'm1' },
+                    'Light bends by ',
+                    marked ? h('mark', { tabIndex: -1 }, 'refraction') : 'reflection',
+                ),
             ),
         );
     }
@@ -35,14 +41,17 @@ async function goBack(t, marked) {
     // Run the whole hold, which re-centres the target each frame.
     for (let i = 0; i < 12; i++) await r.act(async () => dom.frames());
     r.targets = () => targets;
+    r.layoutScrolls = layoutScrolls;
     return r;
 }
 
 test('going back holds the branched passage in view for every frame and focuses it', async (t) => {
-    const { container } = await goBack(t, true);
+    const { container, layoutScrolls } = await goBack(t, true);
     const mark = container.querySelector('mark');
     assert.ok(document.activeElement === mark);
     assert.deepEqual(mark.scrolled, Array(12).fill('center'));
+    // ChatLayout's scroll listener sees each hold at once, so its follow spring stops instead of winning the frame.
+    assert.equal(layoutScrolls, 12);
 });
 
 test('a passage gone from the reply lands on its reply', async (t) => {
