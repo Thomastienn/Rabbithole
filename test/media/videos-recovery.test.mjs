@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { fakeNarration } from '../support/fake-narration.mjs';
+import { observe } from '../support/events.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -353,4 +354,26 @@ test('Retry of an interrupted attempt keeps its plan, good cuts and narration wh
     assert.equal(stages.filter((s) => s === 'plan').length, plans, 'the plan is kept');
     assert.equal(stages.length, made, 'the cut is kept, with no model call');
     assert.equal(narrations, 1, 'its narration is reused');
+});
+
+test('stopping the app mid-job keeps the narration already recorded', async (t) => {
+    // Cut writing never ends, so the app stops after the narration is recorded.
+    const env = await open({
+        generate: async (tree, text, emit) => {
+            if (tree.stage === 'cut') await new Promise(() => {});
+            complete(emit, tree.id ? 'Sure.' + directive : videoResponse(tree));
+        },
+    });
+    t.after(() => env.close());
+    observe(env.store, ['videoData']);
+    const tree = env.store.create('Video', 'codex');
+    await (await env.post(`/api/trees/${tree.id}/messages`, { text: 'Make a video.' })).text();
+    const { id, attempt } = await until(() => env.store.tree(tree.id).artifacts[0]);
+    const cut = join(env.dir, 'video-work', id, attempt, 'cut-0');
+    // The saved row records the cut's timing once its narration is staged.
+    await until(() => JSON.parse(env.store.artifact(tree.id, id).source ?? '{}').cuts?.[0]?.timing);
+    await env.app.stop();
+    assert.equal(env.store.artifact(tree.id, id).status, 'interrupted');
+    assert.ok(existsSync(join(cut, 'public', 'narration.mp3')));
+    assert.ok(existsSync(join(cut, 'narration.json')));
 });
