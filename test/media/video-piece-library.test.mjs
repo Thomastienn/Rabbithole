@@ -40,10 +40,13 @@ test('the set-piece step reuses, improves or draws new pieces from library match
         [looks.note]: [0.7, 0.7],
         'ghost look': [-1, 0],
     };
-    const written = `import { colors } from './kit';
-export function Loser({ x, y }) { return <div style={{ left: x, top: y, background: colors.loser }} />; }
-export function Note({ x, y }) { return <div style={{ left: x, top: y, background: colors.note }} />; }`;
-    let input;
+    const written = {
+        Loser: `import { colors } from './kit';
+export function Loser({ x, y }) { return <div style={{ left: x, top: y, background: colors.loser }} />; }`,
+        Note: `import { colors } from './kit';
+export function Note({ x, y }) { return <div style={{ left: x, top: y, background: colors.note }} />; }`,
+    };
+    const inputs = {};
     const logs = [];
     const env = await open(
         {
@@ -51,23 +54,21 @@ export function Note({ x, y }) { return <div style={{ left: x, top: y, backgroun
                 if (tree.id) return complete(emit, 'Watch.' + directive);
                 if (tree.stage === 'plan') return complete(emit, planText(plan));
                 if (tree.stage === 'pieces') {
-                    input = JSON.parse(text);
-                    const id = (n) =>
-                        input.library.flatMap((l) => l.matches).find((m) => m.name === n).id;
+                    // One call per object, each offered only its own matches.
+                    const input = JSON.parse(text),
+                        [name] = input.names;
+                    inputs[name] = input;
+                    const id = (n) => input.library[0].matches.find((m) => m.name === n).id;
+                    const choice = {
+                        Champ: { use: 'reuse', reason: 'fits', id: id('Winner') },
+                        Loser: { use: 'improve', reason: 'needs a slimmer bar', id: id('Box') },
+                        Note: { use: 'new', reason: 'no saved note card' },
+                    }[name];
                     return complete(
                         emit,
                         JSON.stringify({
-                            pieces: [
-                                { name: 'Champ', use: 'reuse', reason: 'fits', id: id('Winner') },
-                                {
-                                    name: 'Loser',
-                                    use: 'improve',
-                                    reason: 'needs a slimmer bar',
-                                    id: id('Box'),
-                                },
-                                { name: 'Note', use: 'new', reason: 'no saved note card' },
-                            ],
-                            code: written,
+                            pieces: [{ name, ...choice }],
+                            code: written[name] ?? '',
                         }),
                     );
                 }
@@ -98,23 +99,28 @@ export function Note({ x, y }) { return <div style={{ left: x, top: y, backgroun
     );
     assert.equal(row.status, 'ready', row.error);
     assert.deepEqual(
-        input.library.map((l) => [l.name, l.matches[0].name]),
-        [
-            ['Champ', 'Winner'],
-            ['Loser', 'Box'],
-            ['Note', 'Winner'],
-        ],
+        Object.values(inputs).map((i) => i.library.map((l) => [l.name, l.matches[0].name])),
+        [[['Champ', 'Winner']], [['Loser', 'Box']], [['Note', 'Winner']]],
+    );
+    assert.deepEqual(
+        Object.values(inputs).map((i) => i.styleBrief.recurringObjects.map((o) => o.look)),
+        [[looks.champ], [looks.loser], [looks.note]],
+        'each call sees only its own object',
     );
     assert.equal(
         logs.filter((l) => l.includes(' model finished ') && l.includes('stage="pieces"')).length,
-        1,
+        3,
     );
-    assert.equal(input.library[0].matches[0].source, pieces, 'matches carry their source');
+    const champ = inputs.Champ.library[0].matches;
+    assert.equal(champ[0].source, pieces, 'matches carry their source');
     assert.deepEqual(env.store.piece(ghost).embedding, [-1, 0], 'unembedded pieces are backfilled');
-    assert.ok(input.library[0].matches.some((m) => m.name === 'Ghost'));
+    assert.ok(champ.some((m) => m.name === 'Ghost'));
 
     const module = JSON.parse(row.source).pieces;
-    assert.match(module, /export const Champ = \(\(\) => \{[\s\S]*return Winner;\n\}\)\(\);/);
+    assert.match(
+        module,
+        /const Champ = \(\(\) => \{[\s\S]*return Winner;\n\}\)\(\);[\s\S]*export const Champ = /,
+    );
     assert.match(module, /colors\.champ/);
     assert.doesNotMatch(module, /colors\.winner/, 'the reused piece takes the new roles');
     assert.equal((module.match(/from '\.\/kit'/g) ?? []).length, 1, 'imports merge');
@@ -274,24 +280,20 @@ test('a 3D video reuses a piece with both its forms, derives both in an improvem
     const variant = `import { colors } from './kit';
 export function Loser({ x, y }) { return <div style={{ left: x, top: y, background: colors.loser }} />; }
 ${solid('Loser', 'loser')}`;
-    const inputs = [];
-    const answers = [
-        {
-            pieces: [
-                { name: 'Champ', use: 'reuse', reason: 'fits', id: 'w' },
-                { name: 'Loser', use: 'improve', reason: 'fits', id: 'w' },
-            ],
-            code: variant + '\n' + solid('Champ', 'champ'),
-        },
-        {
-            pieces: [
-                { name: 'Champ', use: 'reuse', reason: 'fits', id: 'w' },
-                { name: 'Loser', use: 'improve', reason: 'fits', id: 'w' },
-            ],
-            code: variant,
-        },
-    ];
-    const { source, choices } = await writeSetPieces({
+    const inputs = { Champ: [], Loser: [] };
+    const answers = {
+        Champ: [
+            {
+                pieces: [{ name: 'Champ', use: 'reuse', reason: 'fits', id: 'w' }],
+                code: solid('Champ', 'champ'),
+            },
+            { pieces: [{ name: 'Champ', use: 'reuse', reason: 'fits', id: 'w' }], code: '' },
+        ],
+        Loser: [
+            { pieces: [{ name: 'Loser', use: 'improve', reason: 'fits', id: 'w' }], code: variant },
+        ],
+    };
+    const { source, choices, modules } = await writeSetPieces({
         plan,
         names: ['Champ', 'Loser'],
         matches: async () => [[saved], [saved]],
@@ -301,35 +303,41 @@ ${solid('Loser', 'loser')}`;
         signal: new AbortController().signal,
         // The retry patches the code of the first answer; its piece choices stay.
         write: async (_rules, text) => {
-            inputs.push(fixerTask(text));
-            const answer = answers[inputs.length - 1];
-            return inputs.at(-1).failedCode === undefined
+            const task = fixerTask(text),
+                seen = inputs[task.names[0]];
+            seen.push(task);
+            const answer = answers[task.names[0]][seen.length - 1];
+            return task.failedCode === undefined
                 ? JSON.stringify(answer)
-                : patchOf(inputs.at(-1).failedCode, answer.code);
+                : patchOf(task.failedCode, answer.code);
         },
     });
     assert.equal(
-        inputs[0].library[0].matches[0].source3d,
+        inputs.Champ[0].library[0].matches[0].source3d,
         saved.source3d,
         'matches offer the 3D form',
     );
     assert.deepEqual(
-        inputs[0].library[1].matches.map((m) => [m.id, m.chosen, m.source]),
+        inputs.Loser[0].library[0].matches.map((m) => [m.id, m.chosen, m.source]),
         [
             ['c', true, 'bar source'],
             ['w', undefined, pieces],
         ],
     );
     assert.match(
-        inputs[1].validationError,
+        inputs.Champ[1].validationError,
         /reused piece Champ must not be written again/,
         'a reused 3D form is not rewritten',
     );
-    assert.match(source, /export const Champ = \(\(\) => \{[\s\S]*return Winner;/);
-    assert.match(source, /export const Champ3D = \(\(\) => \{[\s\S]*return Winner3D;/);
+    assert.equal(inputs.Loser.length, 1, 'the other object is not rewritten');
+    assert.match(source, /return Winner;[\s\S]*export const Champ = /);
+    assert.match(source, /return Winner3D;[\s\S]*export const Champ3D = /);
     assert.doesNotMatch(source, /colors\.winner/, 'both reused forms take the new roles');
-    assert.equal(choices[0].use, 'reuse');
-    const [, loser] = libraryPieces(source, plan.styleBrief, ['Champ', 'Loser']);
+    assert.deepEqual(
+        choices.map((c) => c.use),
+        ['reuse', 'improve'],
+    );
+    const [loser] = libraryPieces(modules[1].source, modules[1].brief, ['Loser']);
     assert.match(loser.source, /export function Loser\(/);
     assert.doesNotMatch(loser.source, /Loser3D/);
     assert.match(

@@ -15,6 +15,7 @@ import {
     pieceChoices,
     assemblePieces,
     libraryPieces,
+    combinePieces,
     CUT_ATTEMPTS,
 } from './video-plan.mjs';
 import { patched, withSource } from './patches.mjs';
@@ -116,8 +117,6 @@ function answerCode(raw) {
         : null;
 }
 
-// One call writes the shared set pieces before any cut, offered the library's closest pieces for each look.
-// The writer may first ask for parts; the library is then searched for them too and the call made again.
 // Named pieces drawn so far in a streaming module: each counts once a later export follows it, its 3D form with it.
 export function piecesDrawn(text, names) {
     const seen = [...text.matchAll(/export\s+(?:const|function)\s+(\w+?)(?:3D)?\b/g)].map(
@@ -128,8 +127,9 @@ export function piecesDrawn(text, names) {
     return { drawing, drawn: names.length - drawing.length, total: names.length };
 }
 
-// Returns the accepted module, each name's and part's reuse/improve/new choice when anything was offered,
-// and the parts ({name, look}) the module exports besides the named pieces.
+// Writes each object's set piece in its own call, all at once, and combines them into one module (combinePieces).
+// Returns that module, each name's and part's reuse/improve/new choice when anything was offered, the parts
+// ({name, look}) it exports besides the named pieces, and each object's module ({source, names, parts, brief}).
 // piece: (id) => the saved piece tree the plan adopted for an object (its pieceId), offered first and marked chosen.
 export async function writeSetPieces({
     plan,
@@ -152,16 +152,73 @@ export async function writeSetPieces({
         const near = found[i] ?? [];
         return chosen ? [chosen, ...near.filter((m) => m.id !== chosen.id)] : near;
     });
+    // Every call answers with choices when any object was offered matches, so all share one instructions prefix.
+    const offered = library.some((m) => m.length);
+    const drawn = names.map(() => false);
+    const report = () =>
+        onDrawing({
+            drawing: names.filter((_, i) => !drawn[i]),
+            drawn: drawn.filter(Boolean).length,
+            total: names.length,
+        });
+    report();
+    const modules = await Promise.all(
+        names.map((name, i) =>
+            writePiece({
+                brief: { ...plan.styleBrief, recurringObjects: objects.slice(i, i + 1) },
+                name,
+                taken: names,
+                library: [library[i]],
+                pieceId: objects[i]?.pieceId,
+                offered,
+                solid,
+                write,
+                matches,
+                signal,
+                photos: photos.filter((p) => p.name === name),
+                onDrawn: () => {
+                    if (drawn[i]) return;
+                    drawn[i] = true;
+                    report();
+                },
+            }),
+        ),
+    );
+    // A part several objects drew is kept once, from the first, as combinePieces exports it.
+    const once = (list) => list.filter((x, i) => list.findIndex((y) => y.name === x.name) === i);
+    return {
+        source: combinePieces(modules),
+        choices: offered ? once(modules.flatMap((m) => m.choices)) : null,
+        parts: once(modules.flatMap((m) => m.parts)),
+        modules,
+    };
+}
+
+// One object's set piece, with its parts and 3D form, offered that object's library matches. The writer may first
+// ask for parts; the library is then searched for them too and the call made again. Up to CUT_ATTEMPTS checks.
+async function writePiece({
+    brief,
+    name,
+    taken,
+    library,
+    pieceId,
+    offered,
+    solid,
+    write,
+    matches,
+    signal,
+    photos,
+    onDrawn,
+}) {
+    const names = [name];
     let parts = null,
         // The module that last failed its check: its code and how to put a patched code back into an answer.
         failed = null;
-    onDrawing(piecesDrawn('', names));
     for (let attempt = 0, error; ; attempt++) {
         if (attempt === CUT_ATTEMPTS) throw piecesError(error.message);
         const all = [...names, ...(parts ?? []).map((p) => p.name)];
         const solidNames = solid ? all.map((n) => `${n}3D`) : [];
         const exported = [...all, ...solidNames];
-        const offered = library.some((m) => m.length);
         let raw = null;
         const retry = failed;
         failed = null;
@@ -175,7 +232,7 @@ export async function writeSetPieces({
                 (solid ? PIECES_3D : '') +
                 (photos.length ? PIECES_REFERENCE_NOTE : '');
             const input = {
-                styleBrief: plan.styleBrief,
+                styleBrief: brief,
                 names,
                 ...(parts && { parts }),
                 ...(solid && { solidNames }),
@@ -196,7 +253,7 @@ export async function writeSetPieces({
                                 parts,
                             }) => ({
                                 id,
-                                ...(id === objects[i]?.pieceId && { chosen: true }),
+                                ...(i === 0 && id === pieceId && { chosen: true }),
                                 name,
                                 look,
                                 props,
@@ -228,7 +285,7 @@ export async function writeSetPieces({
             }
             raw ??= await write(instructions, JSON.stringify(input), {
                 stage: 'pieces',
-                onText: (_, text) => onDrawing(piecesDrawn(text, names)),
+                onText: (_, text) => piecesDrawn(text, names).drawn && onDrawn(),
                 images,
             });
         } catch (e) {
@@ -237,7 +294,7 @@ export async function writeSetPieces({
             continue;
         }
         try {
-            const asked = parts ? null : partRequest(raw, names);
+            const asked = parts ? null : partRequest(raw, taken);
             if (asked) {
                 // Asking for parts is not a failed attempt; the library lookup runs once for them.
                 const more = await matches(asked.map((p) => p.look));
@@ -249,18 +306,20 @@ export async function writeSetPieces({
             }
             failed = offered ? answerCode(raw) : { code: raw, wrap: (code) => code };
             if (!failed?.code.trim()) failed = null;
-            if (!offered)
-                return {
-                    source: cutSource(raw, plan.styleBrief, exported),
-                    choices: null,
-                    parts: parts ?? [],
-                };
-            const { code, choices } = pieceChoices(raw, all, library, plan.styleBrief, solid);
-            // A reused piece brings its parts, except those this video draws itself, and its 3D form when a 3D
+            const done = (source, choices) => {
+                onDrawn();
+                return { source, choices, parts: parts ?? [], names: exported, brief };
+            };
+            if (!offered) return done(cutSource(raw, brief, exported), null);
+            const { code, choices } = pieceChoices(raw, all, library, brief, solid);
+            // A reused piece brings its parts, except those this object draws itself, and its 3D form when a 3D
             // cut needs it; 2D-only pieces get one written.
             const own = new Set(all);
             const reused = choices
-                .map((c, i) => ({ ...c, colorRole: objects[i]?.colorRole }))
+                .map((c, i) => ({
+                    ...c,
+                    colorRole: i === 0 ? brief.recurringObjects[0]?.colorRole : undefined,
+                }))
                 .filter((c) => c.use === 'reuse')
                 .flatMap((c) => {
                     const whole = withParts(c.piece, own);
@@ -269,7 +328,7 @@ export async function writeSetPieces({
                             source,
                             whole.roles,
                             c.colorRole,
-                            plan.styleBrief,
+                            brief,
                             c.roles,
                             whole.trueColors,
                         );
@@ -289,15 +348,11 @@ export async function writeSetPieces({
             // Reused pieces bring their true colours as hex literals, and an improvement may copy them; the module
             // accepts the offered pieces' true colours too.
             const kept = Object.assign({}, ...library.flat().map((m) => withParts(m).trueColors));
-            const brief = {
-                ...plan.styleBrief,
-                trueColors: { ...plan.styleBrief.trueColors, ...prefixed(kept) },
+            const checked = {
+                ...brief,
+                trueColors: { ...brief.trueColors, ...prefixed(kept) },
             };
-            return {
-                source: cutSource(assemblePieces(code, reused), brief, exported),
-                choices,
-                parts: parts ?? [],
-            };
+            return done(cutSource(assemblePieces(code, reused), checked, exported), choices);
         } catch (e) {
             signal.throwIfAborted();
             error = e;
@@ -382,7 +437,7 @@ export async function drawPieces(video, deps) {
             return [];
         }
     };
-    const { source, choices, parts } = await writeSetPieces({
+    const { source, choices, modules } = await writeSetPieces({
         plan,
         names,
         write: deps.write,
@@ -416,10 +471,22 @@ export async function drawPieces(video, deps) {
             deps.store.usePiece(c.piece.id, artifact.id);
             video.library[c.name] = c.piece.id;
         }
+        // Objects written apart may improve one saved piece; the first does, the others are saved as new.
+        const improved = new Set();
         const improving = new Map(
-            choices?.filter((c) => c.use === 'improve').map((c) => [c.name, c.piece.id]),
+            choices
+                ?.filter(
+                    (c) =>
+                        c.use === 'improve' &&
+                        !improved.has(c.piece.id) &&
+                        improved.add(c.piece.id),
+                )
+                .map((c) => [c.name, c.piece.id]),
         );
-        const entries = libraryPieces(source, plan.styleBrief, names, parts);
+        // Each object's module splits alone; a part several drew is saved once, from the first.
+        const entries = modules
+            .flatMap((m, i) => libraryPieces(m.source, m.brief, [names[i]], m.parts))
+            .filter((e, i, all) => all.findIndex((o) => o.name === e.name) === i);
         const save = (entry) => {
             if (video.library[entry.name]) return video.library[entry.name];
             const saved = {
