@@ -3,7 +3,7 @@
 Planning sessions grill, write docs (glossary, ADRs, specs), then create
 tickets, in that order, each step only when the owner asks for it. They follow
 the invoked skill's steps as written, including publishing tickets with
-`ready-for-agent`, and leave the code untouched. They keep every prototype and
+`ready-for-agent`. They keep every prototype and
 benchmark as evidence for later decisions: commit it, with a README of its
 results and the decisions it settled, to a local `prototype/<topic>` branch
 that stays unmerged. Before publishing a ticket for
@@ -13,8 +13,8 @@ make a mockup at `docs/mockups/<issue-id>.html` or `.png`; label the ticket
 mockup acceptance criterion from `docs/agents/mockups.md`. After
 creating or changing a mockup, open it for the owner with
 `xdg-open docs/mockups/<file>` without being asked. Tweaks
-that keep the existing look need neither. Implementation happens in
-Ralph runs the owner starts; the authorization below applies only there.
+that keep the existing look need neither. The owner may also ask for
+implementation in any session.
 
 ## Standing implementation authorization
 
