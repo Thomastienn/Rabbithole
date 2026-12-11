@@ -87,7 +87,7 @@ test('a complex reply becomes several small ordered diagram steps; each worker g
         const { TUTOR_RULES } = await import('../../server/media/tutor-instructions.mjs');
         assert.match(
             TUTOR_RULES,
-            /several small visual steps[\s\S]*text stays accurate[\s\S]*text alternative/,
+            /let one visual step through the whole[\s\S]*text stays accurate[\s\S]*text alternative/,
         );
         assert.doesNotMatch(
             JSON.stringify(tutorContext(saved).messages.at(-1)),
