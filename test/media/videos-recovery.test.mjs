@@ -324,3 +324,33 @@ test('stopping the app during a job marks it interrupted before exit and keeps i
     assert.equal(reopened.tree(tree.id).artifacts[0].status, 'interrupted');
     reopened.close();
 });
+
+test('Retry of an interrupted attempt keeps its plan, good cuts and narration whose audio survived', async (t) => {
+    const stages = [];
+    let narrations = 0;
+    const env = await open(
+        {
+            generate: async (tree, text, emit) => {
+                if (!tree.id) stages.push(tree.stage);
+                complete(emit, tree.id ? 'Sure.' + directive : videoResponse(tree));
+            },
+        },
+        { videoNarrate: async () => (narrations++, fakeNarration()) },
+    );
+    t.after(() => env.close());
+    const tree = env.store.create('Video', 'codex');
+    await (await env.post(`/api/trees/${tree.id}/messages`, { text: 'Make a video.' })).text();
+    const done = await until(() =>
+        env.store.tree(tree.id).artifacts.find((a) => a.status === 'ready'),
+    );
+    // Its saved work stays on disk, as when Rabbithole stops mid-job after every cut was made.
+    env.store.db.prepare("UPDATE artifacts SET status='interrupted' WHERE id=?").run(done.id);
+    const card = (await (await env.get(`/api/trees/${tree.id}`)).json()).artifacts[0];
+    assert.deepEqual(card.saved, { cuts: 1, of: 1 });
+    const [plans, made] = [stages.filter((s) => s === 'plan').length, stages.length];
+    await env.post(`/api/trees/${tree.id}/artifacts/${done.id}/retry`);
+    await until(() => env.store.artifact(tree.id, done.id).status === 'ready');
+    assert.equal(stages.filter((s) => s === 'plan').length, plans, 'the plan is kept');
+    assert.equal(stages.length, made, 'the cut is kept, with no model call');
+    assert.equal(narrations, 1, 'its narration is reused');
+});

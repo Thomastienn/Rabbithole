@@ -11,7 +11,7 @@ import { edgeNarration } from '../../media/narration.mjs';
 import { VOICES } from '../../board/speech.mjs';
 import { sandboxMissing } from '../../media/video-sandbox.mjs';
 import { PHASES } from '../../media/cut-state.mjs';
-import { workRoot, videoWork, readSaved } from '../../media/video-workspace.mjs';
+import { workRoot, videoWork, readSaved, savedPlanning } from '../../media/video-workspace.mjs';
 
 // A crash before commit restores staged files; a crash after commit finishes removing them.
 // The suffix records the owning artifact, including legacy workspaces named only by attempt.
@@ -50,6 +50,16 @@ export function mediaJobs(ctx) {
             return { ...a, source: job?.source ?? null, ...(job && { startedAt: job.startedAt }) };
         }
         if (a.kind !== 'video') return a;
+        // What Retry of a failed or interrupted attempt continues from: the plan and its good cuts, or part of a plan.
+        if (['failed', 'interrupted'].includes(a.status)) {
+            const saved = readSaved(a.source);
+            if (saved?.plan)
+                a.saved = {
+                    cuts: saved.cuts.filter((c) => c.status !== 'failed' && c.code).length,
+                    of: saved.plan.cuts.length,
+                };
+            else if (savedPlanning(a.source)?.length) a.saved = { partial: true };
+        }
         delete a.source;
         // A video waiting for its tools shows how they are now, not when it was asked for.
         if (a.status === 'failed' && a.error?.startsWith('Video tools '))

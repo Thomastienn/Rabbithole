@@ -23,3 +23,11 @@ export const readSaved = (source) => {
     }
 };
 export const writeSaved = (data) => JSON.stringify(data);
+// The accepted calls of a plan still being built ([{ name, input }]), saved before the plan was finished.
+export const savedPlanning = (source) => {
+    try {
+        return JSON.parse(source)?.planning ?? null;
+    } catch {
+        return null;
+    }
+};

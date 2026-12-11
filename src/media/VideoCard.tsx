@@ -94,6 +94,7 @@ export default function VideoCard({
         | 'cutRows'
         | 'drawing'
         | 'hasPrevious'
+        | 'saved'
     > & { error?: string | null };
     inline?: boolean;
     onAction?: (
@@ -153,12 +154,16 @@ export default function VideoCard({
     peak.current = drafting ? Math.max(peak.current, estimateVideoProgress(artifact, now)) : 0;
     const step = videoStep(artifact),
         detail = videoStepDetail(artifact);
+    const saved =
+        ['failed', 'interrupted'].includes(state) && artifact.saved
+            ? ` Saved: ${'partial' in artifact.saved ? 'part of the plan' : `plan and ${artifact.saved.cuts} of ${artifact.saved.of} cuts`}. Retry continues from there.`
+            : '';
     const status = drafting
         ? `${STEP_LABEL[step]}…`
         : downloading ||
           (state === 'failed' && inline && FAILURE_REASON.test(artifact.error ?? '')
               ? artifact.error
-              : STATUS[state]);
+              : STATUS[state]) + saved;
     const caption = inline && (
         <VStack gap={1} className="video-caption">
             <Heading

@@ -60,6 +60,16 @@ test('inline recovery states name their action; Retry, Cancel and Open large kee
         buttons: ['Regenerate video', 'Token use: lost'],
         video: false,
     });
+    // Saved progress is stated after today's text: the plan's cut count, or part of a plan.
+    const plain = view(card('stopped')).status;
+    await act(async () => set(video('stopped', 'interrupted', { saved: { cuts: 5, of: 8 } })));
+    assert.ok(view(card('stopped')).status.startsWith(plain));
+    assert.match(view(card('stopped')).status, /\b5 of 8\b/);
+    await act(async () => set(video('stopped', 'failed', { saved: { partial: true } })));
+    const partial = view(card('stopped')).status;
+    await act(async () => set(video('stopped', 'failed')));
+    assert.ok(partial.startsWith(view(card('stopped')).status) && partial.length > plain.length);
+    await act(async () => set(video('stopped', 'interrupted')));
     await act(async () => button(card('lost'), 'Regenerate video').click());
     const action = card('stopped').querySelector('button');
     action.focus();
