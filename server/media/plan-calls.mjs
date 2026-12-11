@@ -170,7 +170,13 @@ export const PLAN_TEXT_TOOLS =
 
 // One plan built from the smart model's calls into today's plan shape; each call is checked as it arrives.
 // pieces: an async (text) => [{id, name, look}] of the nearest saved pieces, given only while the library has pieces.
-export function planBuilder({ exhibits = false, clips = false, pieces = null } = {}) {
+// onCall(calls): every accepted call so far, in order, as { name, input }, after each one is accepted.
+export function planBuilder({
+    exhibits = false,
+    clips = false,
+    pieces = null,
+    onCall = () => {},
+} = {}) {
     const plan = {
         title: undefined,
         description: undefined,
@@ -178,7 +184,8 @@ export function planBuilder({ exhibits = false, clips = false, pieces = null } =
         cuts: [],
     };
     const brief = plan.styleBrief,
-        rejected = [];
+        rejected = [],
+        log = [];
     // Each object's offered pieces, by object name; text calls get no results back, so no matching.
     const found = new Map();
     let finished = false,
@@ -318,6 +325,8 @@ export function planBuilder({ exhibits = false, clips = false, pieces = null } =
             fail(`Use ${tools.map((t) => t.name).join(', ')}.`);
         const result = calls[name](input);
         accepted++;
+        log.push({ name, input });
+        onCall(log);
         return result;
     };
     return {
@@ -355,5 +364,12 @@ export function planBuilder({ exhibits = false, clips = false, pieces = null } =
             );
         },
         plan: assembled,
+        // Saved calls of an unfinished plan, run again in order; one no longer valid here is skipped.
+        async seed(saved) {
+            for (const { name, input } of saved)
+                await Promise.resolve()
+                    .then(() => run(name, input))
+                    .catch(() => {});
+        },
     };
 }

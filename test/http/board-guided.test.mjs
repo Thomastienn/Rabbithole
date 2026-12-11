@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { complete, until } from '../support/diagram-kit.mjs';
 import { boardProvider, messages, opened, setup } from '../support/board-kit.mjs';
-import { NO_ANSWER, WAIT_MS } from '../../server/board/session.mjs';
+import { NO_ANSWER, WAIT_MS } from '../../server/board/noAnswer.mjs';
 
 // A fake clock: the test says when a wait has passed.
 const fakeClock = () => {

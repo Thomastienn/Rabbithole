@@ -233,6 +233,24 @@ function guard(item, others, connectors, top) {
     return fallback ?? item;
 }
 
+// The board rebuilt from a conversation's saved turns ([{ role, text, lines }]), with those turns as replies:
+// [{ caption, items, page }], each reply's items and the page open at its end.
+export function savedBoard(turns) {
+    const board = boardOps();
+    const replies = [];
+    for (const { role, text, lines } of turns) {
+        const items = lines.flatMap((line) => board.read(line).item ?? []);
+        // The learner's strokes join the board they were drawn on; a reply that said nothing is not a step.
+        if (role === 'user') {
+            if (!replies.length) replies.push({ caption: '', items: [] });
+            replies.at(-1).items.push(...items);
+        } else if (text.trim()) replies.push({ caption: text.trim().split('\n').at(-1), items });
+        // The page open at the end of each reply (ADR 0029).
+        if (replies.length) replies.at(-1).page = board.open();
+    }
+    return { board, replies };
+}
+
 // The board's items so far; `read` turns one op line into a drawable item, moved by the guard when it
 // overlaps or leaves the board, or the reason it was skipped.
 export function boardOps() {

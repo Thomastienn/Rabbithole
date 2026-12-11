@@ -20,7 +20,7 @@ import { sandboxProcess, REPO } from './video-sandbox.mjs';
 import { detectManim, videoBrowser } from './manim.mjs';
 import { sandboxManim, checkManim } from './manim-cut.mjs';
 import { cutEngines } from './cut-engines.mjs';
-import { attemptWork, cutWork, cutAudio, readSaved } from './video-workspace.mjs';
+import { attemptWork, cutWork, cutAudio, readSaved, savedPlanning } from './video-workspace.mjs';
 import { videoPalette } from './video-colors.mjs';
 
 export const KIT = readFileSync(new URL('./video-kit.tsx', import.meta.url), 'utf8');
@@ -178,6 +178,8 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
         await mkdir(join(workspace, 'tmp'), { recursive: true, mode: 0o700 });
         const prior = previous?.source ? readSaved(previous.source) : null;
         const kept = prior?.plan ? await keptCuts(video, prior) : [];
+        // This attempt saves what it carries over at once, so a second early failure keeps it too.
+        if (prior?.plan) save(video, deps, { ...prior, cuts: kept });
         const searching =
             !prior?.plan &&
             !!deps.search &&
@@ -185,7 +187,8 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
             (await deps.search.ready({ signal: controller.signal }));
         const clipping = searching && deps.clips();
         const plan = (video.plan =
-            prior?.plan ?? (await planVideo(video, deps, searching, clipping)));
+            prior?.plan ??
+            (await planVideo(video, deps, searching, clipping, savedPlanning(previous?.source))));
         // A new plan takes the app theme the video was asked in; a Retry keeps its plan's, so kept cuts still match.
         plan.styleBrief.palette =
             (prior?.plan && plan.styleBrief.palette) ||
@@ -255,8 +258,13 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
         throw error.code ? new Error('Video could not be generated.') : error;
     } finally {
         signal.removeEventListener('abort', cancel);
-        // Keep private code and timing; discard bundles, temporary clips, and audio of canceled or stopped attempts.
-        // A failed attempt keeps its audio so Retry can reuse the narration.
+        // Keep private code and timing; discard bundles, temporary clips, and audio of canceled attempts.
+        // A failed or interrupted (app stopped) attempt keeps its audio so Retry can reuse the narration.
+        const owner = deps.store.artifact(artifact.conversation, artifact.id);
+        const canceled =
+            !published &&
+            signal.aborted &&
+            (owner?.attempt !== artifact.attempt || owner.status === 'canceled');
         const count = video.cuts?.length ?? 0;
         await Promise.all(
             [workspace, ...Array.from({ length: count }, (_, i) => cutWork(workspace, i))].flatMap(
@@ -265,7 +273,7 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
                         'bundle',
                         'tmp',
                         'out',
-                        ...(!published && signal.aborted ? ['public', 'narration.json'] : []),
+                        ...(canceled ? ['public', 'narration.json'] : []),
                         '.remotion',
                     ].map((name) => rm(join(folder, name), { recursive: true, force: true })),
             ),
@@ -293,12 +301,23 @@ async function keptCuts({ dir, artifact, previous, workspace }, prior) {
     return kept;
 }
 
+// The attempt's live data; a job that no longer owns its row stops.
+function save({ artifact, stop }, { store }, data) {
+    if (!store.videoData(artifact.conversation, artifact.id, artifact.attempt, data))
+        stop(new Error('Video job no longer owns this output.'));
+}
+
+const PARTIAL_PLAN_NOTE =
+    '\npartialPlan in the task is the plan so far, from your accepted calls of an earlier attempt. Do not repeat them: add only what is missing through the tools and end with finish_video.';
 const CURRENT_PLAN_NOTE =
     '\ncurrentPlan in the task is the plan of the video the learner has now. Plan the whole new version from it through the tools.';
 
 // The smart model builds the plan through calls; one stop without a valid finish gets a retry with the problem.
 // With saved pieces and an embedder, the planner looks up the nearest pieces by name and role before each look.
-async function planVideo({ artifact, signal }, deps, searching, clipping) {
+// Accepted calls are saved as they arrive (data.planning, never a finished plan); seed: an earlier attempt's saved
+// calls, which the first try runs again and asks the planner to continue from.
+async function planVideo(video, deps, searching, clipping, seed) {
+    const { artifact, signal } = video;
     const pieces =
         deps.embed && deps.store.hasPieces()
             ? async (query) => {
@@ -318,8 +337,17 @@ async function planVideo({ artifact, signal }, deps, searching, clipping) {
         input.differentVersion && artifact.previous
             ? readSaved(JSON.parse(artifact.previous).source)?.plan
             : undefined;
-    const planned = async (note = '') => {
-        const builder = planBuilder({ exhibits: searching, clips: !!clipping?.ready, pieces });
+    const planned = async (note = '', calls = []) => {
+        const builder = planBuilder({
+            exhibits: searching,
+            clips: !!clipping?.ready,
+            pieces,
+            onCall: (planning) => save(video, deps, { planning }),
+        });
+        await builder.seed(calls);
+        // A saved plan whose finish_video was accepted needs no model call.
+        if (calls.length && !builder.problem()) return builder;
+        const partialPlan = calls.length ? builder.plan() : undefined;
         let characters = 0;
         const answer = await deps.call(
             PLAN_INSTRUCTIONS +
@@ -327,13 +355,16 @@ async function planVideo({ artifact, signal }, deps, searching, clipping) {
                 (clipping?.ready ? CLIPS_NOTE : '') +
                 (pieces ? PIECES_PLAN_NOTE : '') +
                 (currentPlan ? CURRENT_PLAN_NOTE : '') +
+                (partialPlan ? PARTIAL_PLAN_NOTE : '') +
                 (input.instruction
                     ? '\nUse the instruction field in the task for the changes the learner asks for.'
                     : input.differentVersion
                       ? '\nCreate a different version: take a different approach than the previous version while explaining the same request.'
                       : '') +
                 note,
-            currentPlan ? JSON.stringify({ ...input, currentPlan }) : artifact.input,
+            currentPlan || partialPlan
+                ? JSON.stringify({ ...input, currentPlan, partialPlan })
+                : artifact.input,
             {
                 stage: 'plan',
                 onText: (bytes) => deps.onPhase('planning', undefined, { characters: bytes }),
@@ -353,7 +384,8 @@ async function planVideo({ artifact, signal }, deps, searching, clipping) {
         builder.read(answer);
         return builder;
     };
-    let builder = await planned();
+    // A seed that cannot be finished falls back to the fresh plan below.
+    let builder = await planned('', seed ?? []);
     if (builder.problem())
         builder = await planned(
             `\nYour previous attempt stopped without a valid finish: ${builder.problem()}. Plan the whole video again through the tools and end with finish_video.`,

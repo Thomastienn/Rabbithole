@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { fakeNarration } from '../support/fake-narration.mjs';
+import { observe } from '../support/events.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -323,4 +324,56 @@ test('stopping the app during a job marks it interrupted before exit and keeps i
     const reopened = new Store(join(env.dir, 'trees.sqlite'));
     assert.equal(reopened.tree(tree.id).artifacts[0].status, 'interrupted');
     reopened.close();
+});
+
+test('Retry of an interrupted attempt keeps its plan, good cuts and narration whose audio survived', async (t) => {
+    const stages = [];
+    let narrations = 0;
+    const env = await open(
+        {
+            generate: async (tree, text, emit) => {
+                if (!tree.id) stages.push(tree.stage);
+                complete(emit, tree.id ? 'Sure.' + directive : videoResponse(tree));
+            },
+        },
+        { videoNarrate: async () => (narrations++, fakeNarration()) },
+    );
+    t.after(() => env.close());
+    const tree = env.store.create('Video', 'codex');
+    await (await env.post(`/api/trees/${tree.id}/messages`, { text: 'Make a video.' })).text();
+    const done = await until(() =>
+        env.store.tree(tree.id).artifacts.find((a) => a.status === 'ready'),
+    );
+    // Its saved work stays on disk, as when Rabbithole stops mid-job after every cut was made.
+    env.store.db.prepare("UPDATE artifacts SET status='interrupted' WHERE id=?").run(done.id);
+    const card = (await (await env.get(`/api/trees/${tree.id}`)).json()).artifacts[0];
+    assert.deepEqual(card.saved, { cuts: 1, of: 1 });
+    const [plans, made] = [stages.filter((s) => s === 'plan').length, stages.length];
+    await env.post(`/api/trees/${tree.id}/artifacts/${done.id}/retry`);
+    await until(() => env.store.artifact(tree.id, done.id).status === 'ready');
+    assert.equal(stages.filter((s) => s === 'plan').length, plans, 'the plan is kept');
+    assert.equal(stages.length, made, 'the cut is kept, with no model call');
+    assert.equal(narrations, 1, 'its narration is reused');
+});
+
+test('stopping the app mid-job keeps the narration already recorded', async (t) => {
+    // Cut writing never ends, so the app stops after the narration is recorded.
+    const env = await open({
+        generate: async (tree, text, emit) => {
+            if (tree.stage === 'cut') await new Promise(() => {});
+            complete(emit, tree.id ? 'Sure.' + directive : videoResponse(tree));
+        },
+    });
+    t.after(() => env.close());
+    observe(env.store, ['videoData']);
+    const tree = env.store.create('Video', 'codex');
+    await (await env.post(`/api/trees/${tree.id}/messages`, { text: 'Make a video.' })).text();
+    const { id, attempt } = await until(() => env.store.tree(tree.id).artifacts[0]);
+    const cut = join(env.dir, 'video-work', id, attempt, 'cut-0');
+    // The saved row records the cut's timing once its narration is staged.
+    await until(() => JSON.parse(env.store.artifact(tree.id, id).source ?? '{}').cuts?.[0]?.timing);
+    await env.app.stop();
+    assert.equal(env.store.artifact(tree.id, id).status, 'interrupted');
+    assert.ok(existsSync(join(cut, 'public', 'narration.mp3')));
+    assert.ok(existsSync(join(cut, 'narration.json')));
 });

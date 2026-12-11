@@ -31,6 +31,8 @@ export type Artifact = ArtifactSummary & {
     // A visual expanded from the sketch at its position: 'hidden' while it shows there, 'shown' while the sketch does.
     sketch?: 'hidden' | 'shown' | null;
     hasPrevious?: true;
+    // Failed or interrupted videos: what Retry continues from, the plan and its good cuts or part of a plan.
+    saved?: { cuts: number; of: number } | { partial: true };
     phase?:
         | 'planning'
         | 'pieces'

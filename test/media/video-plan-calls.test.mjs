@@ -18,8 +18,9 @@ import {
 } from '../support/video-kit.mjs';
 
 // A planner that calls tools natively: each attempt's calls go through tree.runTool, whose errors it reads back.
-// pieces are saved to the library first; embed is the embedder.
-async function plan(attempts, { pieces = [], embed } = {}) {
+// pieces are saved to the library first; embed is the embedder; retry: Retry the job once after it fails; broken:
+// the first attempt's Remotion engine cannot run.
+async function plan(attempts, { pieces = [], embed, retry = false, broken = false } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'tt-plan-calls-'));
     const store = new Store(join(dir, 'trees.sqlite'));
     const ids = pieces.map((piece) => store.savePiece(piece));
@@ -34,37 +35,61 @@ async function plan(attempts, { pieces = [], embed } = {}) {
         '{"request":"Make a video."}',
     );
     const plans = [],
+        tasks = [],
         results = [];
-    const error = await generateVideo(
-        { dir, artifact, signal: new AbortController().signal },
-        {
-            ...models(
-                {
-                    generate: async (t, _text, emit) => {
-                        if (t.stage !== 'plan') return complete(emit, composition);
-                        plans.push(t);
-                        for (const [name, input = {}] of attempts[plans.length - 1] ?? [])
-                            try {
-                                results.push(await t.runTool(name, input));
-                            } catch (e) {
-                                results.push(`Error: ${e.message}`);
-                            }
-                        complete(emit, '');
+    const run = (artifact, previous) =>
+        generateVideo(
+            { dir, artifact, previous, signal: new AbortController().signal },
+            {
+                ...models(
+                    {
+                        generate: async (t, _text, emit) => {
+                            if (t.stage !== 'plan') return complete(emit, composition);
+                            plans.push(t);
+                            tasks.push(JSON.parse(_text));
+                            for (const [name, input = {}] of attempts[plans.length - 1] ?? [])
+                                try {
+                                    results.push(await t.runTool(name, input));
+                                } catch (e) {
+                                    results.push(`Error: ${e.message}`);
+                                }
+                            complete(emit, '');
+                        },
                     },
+                    { capable: true },
+                ),
+                store,
+                engines: (job) => {
+                    const engines = videoEngines({ snapshot: noSnapshot })(job);
+                    if (broken && !previous)
+                        engines.remotion.ready = () => {
+                            throw new Error('Remotion cannot run.');
+                        };
+                    return engines;
                 },
-                { capable: true },
-            ),
-            store,
-            engines: videoEngines({ snapshot: noSnapshot }),
-            narrate: fakeNarration,
-            embed,
-        },
-    ).then(
-        () => null,
-        (e) => e.message,
-    );
+                narrate: fakeNarration,
+                embed,
+            },
+        ).then(
+            () => null,
+            (e) => e.message,
+        );
+    let error = await run(artifact);
+    // As the app does, a failed job is saved failed.
+    if (error) store.finishVideo(tree.id, artifact.id, artifact.attempt, {}, error);
+    const failed = store.artifact(tree.id, artifact.id);
+    if (retry) error = await run(store.retryVideo(tree.id, artifact.id), failed);
     const row = store.artifact(tree.id, artifact.id);
-    return { error, row, plans, results, ids, saved: row.source && JSON.parse(row.source).plan };
+    return {
+        error,
+        row,
+        failed,
+        plans,
+        tasks,
+        results,
+        ids,
+        saved: row.source && JSON.parse(row.source).plan,
+    };
 }
 
 test('a plan built through valid native calls produces a video as before', async () => {
@@ -171,6 +196,39 @@ test('a plan with no cuts gets one retry with the problem stated, then fails nam
     const recovered = await plan([empty, planCalls(planFor())]);
     assert.equal(recovered.error, null);
     assert.equal(recovered.row.status, 'ready');
+});
+
+test('a plan that fails after accepted calls is saved unfinished, and Retry finishes it from them', async () => {
+    const want = planFor(composition, 2);
+    const calls = planCalls(want);
+    const split = calls.findIndex(([name]) => name === 'add_cut') + 1;
+    // The planner stops after cut 1 twice, then on Retry adds only the rest.
+    const { error, failed, plans, tasks, row, saved } = await plan(
+        [calls.slice(0, split), [], calls.slice(split)],
+        { retry: true },
+    );
+    assert.equal(failed.status, 'failed');
+    const stored = JSON.parse(failed.source);
+    assert.equal(stored.plan, undefined, 'an unfinished plan is never saved as finished');
+    assert.deepEqual(
+        stored.planning.map((c) => c.name),
+        calls.slice(0, split).map(([name]) => name),
+    );
+    assert.equal(plans.length, 3);
+    assert.equal(tasks[2].partialPlan.title, want.title);
+    assert.equal(tasks[2].partialPlan.cuts.length, 1);
+    assert.equal(error, null);
+    assert.equal(row.status, 'ready');
+    assert.deepEqual(saved, themed(want));
+});
+
+test('a saved plan whose finish was accepted is used on Retry without planning again', async () => {
+    const want = planFor(composition, 1);
+    // finish_video is accepted, then the job fails before its live data is saved: the engine cannot run.
+    const { failed, plans, row } = await plan([planCalls(want)], { retry: true, broken: true });
+    assert.ok(JSON.parse(failed.source).planning.some((c) => c.name === 'finish_video'));
+    assert.equal(plans.length, 1);
+    assert.equal(row.status, 'ready');
 });
 
 test('text-mode calls are read in order and a rejected one is named in the problem', () => {
