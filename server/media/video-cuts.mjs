@@ -66,6 +66,8 @@ export function startCuts(video) {
     // Piece improvements an audit started, and the library pieces already flagged.
     video.improving = [];
     video.flagged = new Set();
+    // Set pieces fill it only once a cut draws pictures.
+    video.library = {};
     return video.cuts;
 }
 
