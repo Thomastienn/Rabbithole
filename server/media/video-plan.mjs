@@ -496,9 +496,18 @@ export function assemblePieces(code, reused) {
         return rest;
     };
     const written = split(code);
-    for (const { name, inner, source } of reused) {
+    // An entry with names is a whole module: its scope returns them all and each is exported from it.
+    for (const { name, inner, names, source } of reused) {
         const body = split(source).map((s) => s.replace(/^export\s+(?!default\b)/, ''));
-        bodies.push(`export const ${name} = (() => {\n${body.join('\n')}\nreturn ${inner};\n})();`);
+        if (!names)
+            bodies.push(
+                `export const ${name} = (() => {\n${body.join('\n')}\nreturn ${inner};\n})();`,
+            );
+        else
+            bodies.push(
+                `const ${name} = (() => {\n${body.join('\n')}\nreturn { ${names.join(', ')} };\n})();`,
+                ...names.map((n) => `export const ${n} = ${name}.${n};`),
+            );
     }
     const head = [...imports].flatMap(([module, { named, other }]) => {
         const spec = JSON.stringify(module).replace(/"/g, "'");
@@ -513,4 +522,19 @@ export function assemblePieces(code, reused) {
         return lines;
     });
     return [...head, ...written, ...bodies].join('\n');
+}
+
+// The set-piece modules of a video's objects, written apart, as one module: each in its own scope so their helpers
+// cannot clash, a name several export (a shared part) exported once, from the first. One module stays as written.
+export function combinePieces(modules) {
+    if (modules.length === 1) return modules[0].source;
+    const taken = new Set();
+    return assemblePieces(
+        '',
+        modules.map((m, i) => ({
+            name: `__pieces${i}`,
+            names: m.names.filter((n) => !taken.has(n) && taken.add(n)),
+            source: m.source,
+        })),
+    );
 }

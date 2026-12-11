@@ -15,7 +15,7 @@ import {
 import { writeSetPieces, withParts } from '../../server/media/video-pieces.mjs';
 import { PIECES_PARTS_NOTE } from '../../server/media/video-cut.mjs';
 
-test('the writer asks for parts; the library is searched for them; the own part of the video wins and parts are saved as their own entries', async (t) => {
+test('the writer asks for parts; the library is searched for them; the own part of an object wins and a part several objects draw is saved once', async (t) => {
     const looks = { city: 'small town', stadium: 'round stadium', person: 'stick person' };
     const plan = planFor(composition, 1);
     plan.styleBrief = {
@@ -29,12 +29,16 @@ test('the writer asks for parts; the library is searched for them; the own part 
     const vectors = { [looks.city]: [0, 1], [looks.stadium]: [0.6, 0.8], [looks.person]: [1, 0] };
     const person = (width) =>
         `import { palette } from './kit';\nexport function Person({ x, y }) { return <div style={{ left: x, top: y, width: ${width}, background: palette.paper }} />; }`;
-    const written = `${person(22)}
+    // Both objects draw people; the city reuses a saved town around its own Person.
+    const written = {
+        City: person(22),
+        Stadium: `${person(44)}
 export function Stadium({ x, y }) { return <div style={{ left: x, top: y, background: colors.stadium }}><Person x={x} y={y} /><Person x={x + 30} y={y} /></div>; }`.replace(
-        'import { palette }',
-        'import { colors, palette }',
-    );
-    const inputs = [],
+            'import { palette }',
+            'import { colors, palette }',
+        ),
+    };
+    const inputs = { City: [], Stadium: [] },
         rules = [];
     const env = await open(
         {
@@ -42,24 +46,27 @@ export function Stadium({ x, y }) { return <div style={{ left: x, top: y, backgr
                 if (tree.id) return complete(emit, 'Watch.' + directive);
                 if (tree.stage === 'plan') return complete(emit, planText(plan));
                 if (tree.stage === 'pieces') {
-                    inputs.push(JSON.parse(text));
+                    const input = JSON.parse(text),
+                        [name] = input.names;
+                    inputs[name].push(input);
                     rules.push(tree.instructions);
-                    if (inputs.length === 1)
+                    if (!input.parts)
                         return complete(
                             emit,
                             JSON.stringify({ parts: [{ name: 'Person', look: looks.person }] }),
                         );
                     const id = (n) =>
-                        inputs[1].library.flatMap((l) => l.matches).find((m) => m.name === n).id;
+                        input.library.flatMap((l) => l.matches).find((m) => m.name === n).id;
                     return complete(
                         emit,
                         JSON.stringify({
                             pieces: [
-                                { name: 'City', use: 'reuse', reason: 'fits', id: id('Town') },
-                                { name: 'Stadium', use: 'new', reason: 'fits' },
+                                name === 'City'
+                                    ? { name, use: 'reuse', reason: 'fits', id: id('Town') }
+                                    : { name, use: 'new', reason: 'fits' },
                                 { name: 'Person', use: 'new', reason: 'fits' },
                             ],
-                            code: written,
+                            code: written[name],
                         }),
                     );
                 }
@@ -102,27 +109,34 @@ export function Stadium({ x, y }) { return <div style={{ left: x, top: y, backgr
     );
     assert.equal(row.status, 'ready', row.error);
     assert.ok(rules[0].includes(PIECES_PARTS_NOTE));
-    assert.equal(inputs[0].parts, undefined);
-    assert.deepEqual(inputs[1].parts, [{ name: 'Person', look: looks.person }]);
+    assert.equal(inputs.Stadium[0].parts, undefined);
+    assert.deepEqual(inputs.Stadium[1].parts, [{ name: 'Person', look: looks.person }]);
     assert.deepEqual(
-        inputs[1].library.map((l) => [l.name, l.matches[0].name]),
+        inputs.Stadium[1].library.map((l) => [l.name, l.matches[0].name]),
         [
-            ['City', 'Town'],
             ['Stadium', 'Town'],
             ['Person', 'Person'],
         ],
         'the library lookup runs for the candidate part too',
     );
-    assert.deepEqual(inputs[1].library[0].matches[0].parts, ['Person'], 'matches name their parts');
+    assert.deepEqual(
+        inputs.City[1].library[0].matches[0].parts,
+        ['Person'],
+        'matches name their parts',
+    );
 
     const module = JSON.parse(row.source).pieces;
     assert.equal(
-        (module.match(/function Person\(/g) ?? []).length,
+        (module.match(/export const Person = /g) ?? []).length,
         1,
-        "the video's own Person wins",
+        'a part both objects drew is exported once',
     );
     assert.match(module, /width: 22/);
-    assert.doesNotMatch(module, /width: 11/, 'the library part of the same name stays out');
+    assert.doesNotMatch(
+        module,
+        /width: 11/,
+        "the library part of the same name stays out of the object's own module",
+    );
     assert.match(module, /colors\.city/, 'the reused piece takes the new roles');
 
     const fresh = env.store.db
@@ -135,9 +149,10 @@ export function Stadium({ x, y }) { return <div style={{ left: x, top: y, backgr
     assert.equal(
         fresh.length,
         2,
-        'the new piece and the new part are saved; the reused one is not',
+        'the new piece and the new part are saved once; the reused one is not',
     );
     assert.equal(savedPerson.look, looks.person, 'a part is a library piece of its own');
+    assert.match(savedPerson.source, /width: 22/, "the first object's part is saved");
     assert.deepEqual(stadium.parts, [{ name: 'Person', id: savedPerson.id }]);
     assert.doesNotMatch(stadium.source, /function Person/, 'a piece refers to its parts');
     assert.deepEqual(env.store.piece(town).videos, ['old-video', row.id]);
