@@ -2,7 +2,8 @@ import { rm } from 'node:fs/promises';
 import { formatLog, errorCause } from '../log.mjs';
 import { validUsage } from '../store/usage.mjs';
 import { scriptSentences } from './script.mjs';
-import { boardOps } from './ops.mjs';
+import { savedBoard } from './ops.mjs';
+import { NO_ANSWER, WAIT_MS, noAnswerTurn } from './noAnswer.mjs';
 import { boardSystem } from './prompt.mjs';
 import { boardMic, SPOKEN } from './mic.mjs';
 import { SPEECH_QUALITIES } from './hearing.mjs';
@@ -15,14 +16,6 @@ import { nativeTools as nativeToolsFor } from '../tools/runner.mjs';
 import { conversationHistory } from '../providers/conversationHistory.mjs';
 
 const STOPPED = 'The tutor stopped. Ask again to carry on.';
-// After a `?> ` question the board waits this long for an answer, then sends the next no-answer turn.
-export const WAIT_MS = 4000;
-// The no-answer turns: system turns, never learner messages (docs/board-spec.md, Tutor-guided).
-export const NO_ANSWER = [
-    '(No answer yet: the learner stayed quiet after your question. Give one short hint toward the answer, without mentioning the silence, and no "?> " line.)',
-    '(Still no answer. Give the answer and carry on teaching where you were, without mentioning the silence.)',
-];
-
 // One board session per open board: the conversation's own model process, its turns and their saving.
 // Up: { type: 'ask', text }, { type: 'mic', on }, { type: 'stt', quality } as the speech quality changes in Settings, { type: 'hold', on } as push-to-talk is held and let go, and, while on, mic audio as binary frames of 16 kHz mono float32 samples, { type: 'stroke', points } as the learner finishes a pen stroke, { type: 'unstroke', all } as they take back their last stroke or all of them, { type: 'view', page } as the learner opens a board page (no page: the view follows the tutor's page again), { type: 'progress', sentence, phase: 'start' | 'end' | 'late' } as each caption shows and ends, or 1 s after it was due while its voice has not come, and with sentence `filler` as a filler ends, { type: 'leave' }.
 // Down: { type: 'state', state: 'idle' | 'thinking' | 'speaking' }, thinking with the turn's user and reply message ids, { type: 'notice', notice },
@@ -103,20 +96,9 @@ export function boardSession(
     };
     // Rebuilds the board from the saved turns, and returns them as replies.
     const load = () => {
-        board = boardOps();
-        const replies = [];
-        for (const { role, text, lines } of store.boardReplies(id)) {
-            const items = lines.flatMap((line) => board.read(line).item ?? []);
-            // The learner's strokes join the board they were drawn on; a reply that said nothing is not a step.
-            if (role === 'user') {
-                if (!replies.length) replies.push({ caption: '', items: [] });
-                replies.at(-1).items.push(...items);
-            } else if (text.trim())
-                replies.push({ caption: text.trim().split('\n').at(-1), items });
-            // The page open at the end of each reply (ADR 0029).
-            if (replies.length) replies.at(-1).page = board.open();
-        }
-        return replies;
+        const saved = savedBoard(store.boardReplies(id));
+        board = saved.board;
+        return saved.replies;
     };
     const replies = load();
     if (replies.length) send({ type: 'board', replies });
@@ -259,11 +241,10 @@ export function boardSession(
         if (!closed) pen.settle();
         ctx.jobs.remove(current.job);
         current.ended.resolve();
-        // A question waits for its answer; the hint turn always waits once more, then the tutor carries on.
         // A check-in waits with no timer: the next turn is the learner's own.
         let checkIn = false;
         if (status === 'completed' && !closed && turn === null && !current.cut && !drafting) {
-            const next = current.noAnswer === 1 ? 2 : current.sentences.at(-1)?.question ? 1 : 0;
+            const next = noAnswerTurn(current);
             if (next) waiting = clock.setTimeout(() => ask(NO_ANSWER[next - 1], next), WAIT_MS);
             else checkIn = !!current.sentences.at(-1)?.checkIn;
         }
