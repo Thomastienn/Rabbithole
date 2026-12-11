@@ -364,6 +364,8 @@ async function audit(video, index, deps) {
         }
     delete cut.step;
     cut.audited = true;
+    // A landed fix is the code a later repair's draft falls back to.
+    if (!video.saving) cut.checked = cut.code;
     video.persist();
 }
 
