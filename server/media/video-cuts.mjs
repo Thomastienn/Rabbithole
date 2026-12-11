@@ -63,6 +63,7 @@ export function startCuts(video, kept) {
         status: 'pending',
         code: (kept[i]?.status !== 'failed' && kept[i]?.code) || null,
         timing: kept[i]?.timing ?? null,
+        ...(kept[i]?.status !== 'failed' && kept[i]?.checked && { checked: kept[i].checked }),
         // A kept cut keeps its settled audit and the marks it chose.
         ...(kept[i]?.status !== 'failed' &&
             kept[i]?.code &&
@@ -122,8 +123,11 @@ async function stage(video, index) {
 
 // The cut source rules, then the engine's check of the staged cut, before narration or render.
 async function validate(video, index, raw) {
-    video.cuts[index].code = video.engines[index].source(raw, video.plan.styleBrief);
+    const cut = video.cuts[index];
+    cut.code = video.engines[index].source(raw, video.plan.styleBrief);
     await video.engines[index].check(() => stage(video, index));
+    // A draft plays this code while its audit runs; saving mode has no audit, so no drafts.
+    if (!video.saving) cut.checked = cut.code;
 }
 
 // Writes the cut, or with a reason repairs it, until its code validates or its attempts run out.
@@ -360,6 +364,8 @@ async function audit(video, index, deps) {
         }
     delete cut.step;
     cut.audited = true;
+    // A landed fix is the code a later repair's draft falls back to.
+    if (!video.saving) cut.checked = cut.code;
     video.persist();
 }
 

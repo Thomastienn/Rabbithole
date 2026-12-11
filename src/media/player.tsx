@@ -31,8 +31,13 @@ const libraries: Record<string, unknown> = {
     '@react-three/fiber': fiber,
     '@remotion/three': remotionThree,
 };
-const loaded: { code?: string; Component?: LiveCut['Component']; audio?: string; clip?: string }[] =
-    [];
+const loaded: {
+    code?: string;
+    Component?: LiveCut['Component'];
+    audio?: string;
+    clip?: string;
+    clipBlob?: Blob;
+}[] = [];
 let pieces: { code?: string; exports?: unknown } = {};
 let painted = '';
 const exhibitUrls: Record<string, string> = {};
@@ -186,9 +191,13 @@ addEventListener('message', (event) => {
                 own.code = cut.code;
                 own.Component = compile(cut.code, roles);
             }
-            // shortcut: a cut keeps its first narration and clip; a re-rendered Manim clip shows in the saved MP4.
+            // A cut keeps its first narration; a new clip (a fix's render) replaces the draft's. Old URLs stay
+            // valid, since the cut playing now keeps its version until it ends.
             if (cut.audio instanceof Blob) own.audio ??= URL.createObjectURL(cut.audio);
-            if (cut.clip instanceof Blob) own.clip ??= URL.createObjectURL(cut.clip);
+            if (cut.clip instanceof Blob && cut.clip !== own.clipBlob) {
+                own.clipBlob = cut.clip;
+                own.clip = URL.createObjectURL(cut.clip);
+            }
             return {
                 playable: cut.playable === true,
                 timing: cut.timing,

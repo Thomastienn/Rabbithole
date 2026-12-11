@@ -41,3 +41,11 @@ export const cutState = (cut) =>
                   : 'ready'));
 
 export const playable = (cut) => cutState(cut) === 'ready';
+
+// The code a cut plays live with, or null: a ready cut's code, else a draft cut's last code that passed its engine
+// check (ADR 0031), once narrated and with what its engine plays. Never the unchecked code a check or fix assigns.
+export const servedCode = (cut) => {
+    if (playable(cut)) return cut.code;
+    const draft = cut.status !== 'failed' && cut.timing && ENGINES[cut.engine].playable(cut);
+    return (draft && cut.checked) || null;
+};

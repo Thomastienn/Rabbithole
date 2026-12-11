@@ -62,7 +62,7 @@ test('audits start together, see code, stills and the previous last frame; issue
         fixes = [],
         shots = [],
         logs = [];
-    let chat, liveDuringAudit, phaseDuringAudit, rowsDuringFix;
+    let chat, liveDuringAudit, phaseDuringAudit, rowsDuringFix, liveDuringFix;
     const env = await open(
         {
             generate: async (tree, text, emit) => {
@@ -75,6 +75,9 @@ test('audits start together, see code, stills and the previous last frame; issue
                     rowsDuringFix = (
                         await (await env.get(`/api/trees/${chat.id}/artifacts/${row.id}`)).json()
                     ).cutRows;
+                    liveDuringFix = await (
+                        await env.get(`/api/trees/${chat.id}/artifacts/${row.id}/cuts`)
+                    ).json();
                     return complete(
                         emit,
                         JSON.stringify({ patch: patchOf(written(i), fixed), emphasis: moved }),
@@ -119,14 +122,15 @@ test('audits start together, see code, stills and the previous last frame; issue
             [2, plan.cuts[1].purpose, 'ready'],
         ],
     );
+    // Draft cuts play their checked code while audits run; the phase still waits for ready cuts.
     assert.deepEqual(
-        liveDuringAudit.cuts.map((c) => [c.playable, c.code]),
+        liveDuringAudit.cuts.map((c) => [c.playable, /CUT_\d/.exec(c.code)?.[0]]),
         [
-            [false, null],
-            [false, null],
+            [true, 'CUT_0'],
+            [true, 'CUT_1'],
         ],
-        'no cut plays before its audit settles',
     );
+    assert.match(liveDuringFix.cuts[0].code, /CUT_0/, 'the draft plays until its fix lands');
     const [first, second] = [0, 1].map((i) => audits.find((a) => a.i === i));
     assert.equal(first.input.code, written(0));
     assert.deepEqual(first.input.cut, plan.cuts[0]);
@@ -164,6 +168,7 @@ test('audits start together, see code, stills and the previous last frame; issue
     const saved = await (await env.get(`/api/trees/${chat.id}/artifacts/${row.id}/cuts`)).json();
     assert.ok(saved.cuts.every((c) => c.playable));
     assert.deepEqual(saved.cuts[0].emphasis, moved, 'live player draws moved marks');
+    assert.match(saved.cuts[0].code, /AUDITED/, 'the landed fix replaces the draft');
     // Only the flagged cut gets a fix: one chat-model rewrite carrying the issues, plan, set pieces and code.
     assert.equal(fixes.length, 1);
     assert.equal(fixes[0].i, 0);

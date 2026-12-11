@@ -76,6 +76,42 @@ test('the live player holds an unready cut on the previous last frame and resume
     assert.match(container.textContent, /Cut two/);
 });
 
+test('a new version of a playing cut shows from the next time the cut starts, never mid-cut', async (t) => {
+    const version = (text) => ({
+        playable: true,
+        timing: timing(75),
+        audio: 'blob:narration',
+        Component: () => h('p', null, text),
+    });
+    let cuts = [version('Draft one'), version('Cut two')];
+    let show;
+    function Frame() {
+        const [frame, setFrame] = useState(10);
+        show = setFrame;
+        return h(Thumbnail, {
+            component: LiveVideo,
+            inputProps: { cuts },
+            durationInFrames: liveDuration(cuts),
+            compositionWidth: 1920,
+            compositionHeight: 1080,
+            fps: 30,
+            frameToDisplay: frame,
+        });
+    }
+    const { container, act, cleanup } = await render(h(Frame), ui);
+    t.after(cleanup);
+    assert.match(container.textContent, /Draft one/);
+    // The fix lands while cut 1 plays: the draft plays on.
+    cuts = [version('Fixed one'), cuts[1]];
+    await act(async () => show(11));
+    assert.match(container.textContent, /Draft one/);
+    // Cut 2 plays, then cut 1 starts again with its fix.
+    await act(async () => show(100));
+    assert.match(container.textContent, /Cut two/);
+    await act(async () => show(0));
+    assert.match(container.textContent, /Fixed one/);
+});
+
 test('joins: a continuing cut has no exit or entry, a scene change plays one side at a time, reduced motion fades', () => {
     const scene = { join: 'scene', transition: 'slide', direction: 'from-right' };
     const t = { durationInFrames: 75, audioFrames: 60 };
@@ -181,7 +217,8 @@ test('the live player applies the outgoing transition over the pause', async (t)
 test('a playable video plays live in the isolated frame, gets cut data as blobs, then switches to the saved MP4', async (t) => {
     const requests = [],
         posted = [];
-    const delivered = Promise.withResolvers();
+    let delivered = Promise.withResolvers(),
+        version = 1;
     fakeServer(t, (url) => {
         requests.push(url);
         if (url.endsWith('/cuts'))
@@ -199,7 +236,13 @@ test('a playable video plays live in the isolated frame, gets cut data as blobs,
                         },
                         { engine: 'remotion', playable: false, code: null, timing: null },
                         // Played from its clip: no code.
-                        { engine: 'manim', playable: true, code: null, timing: timing(75) },
+                        {
+                            engine: 'manim',
+                            playable: true,
+                            code: null,
+                            clip: version,
+                            timing: timing(75),
+                        },
                     ],
                 }),
             };
@@ -252,6 +295,17 @@ test('a playable video plays live in the isolated frame, gets cut data as blobs,
     assert.equal(posted[0].cuts[1].audio, undefined);
     assert.equal(posted[0].cuts[0].clip, undefined);
     assert.ok(posted[0].cuts[2].clip instanceof Blob);
+    // A fix re-renders the clip: the next poll fetches the new version once.
+    delivered = Promise.withResolvers();
+    version = 2;
+    await act(async () => {
+        await delivered.promise;
+    });
+    assert.deepEqual(requests.slice(4), [
+        '/api/trees/root/artifacts/v1/cuts',
+        '/api/trees/root/artifacts/v1/cuts/2/clip',
+    ]);
+    assert.notEqual(posted[1].cuts[2].clip, posted[0].cuts[2].clip);
     await act(async () => set((a) => ({ ...a, phase: undefined, status: 'ready' })));
     assert.equal(card.querySelector('iframe'), null);
     assert.equal(
