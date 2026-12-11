@@ -302,8 +302,16 @@ A cut that starts a new scene, joined to the previous cut by a transition the vi
 _Avoid_: Cut (for the join itself)
 
 **Cut audit**:
-A single review of one written cut by the smart model, from its code and still frames, against the video plan, its set pieces and the previous cut's last frame. It reports problems with layout, consistency, house style, emphasis placement, labels crowding the focal object and missing or unnecessary detail without rewriting the cut; the chat model fixes a flagged cut before it becomes playable.
+A single review of one written cut by the smart model, from its code and still frames, against the video plan, its set pieces and the previous cut's last frame. It reports problems with layout, consistency, house style, emphasis placement, labels crowding the focal object and missing or unnecessary detail without rewriting the cut; the chat model fixes a flagged cut before it becomes ready. Until then the cut can play as a draft cut.
 _Avoid_: Final pass, whole-video audit
+
+**Draft cut**:
+A written, narrated cut that passed its engine check and plays live while its cut audit, fix or repair still runs. The fixed version replaces it from the next time the cut starts; a video is saved only once every cut is ready, never with a draft.
+_Avoid_: Preview cut, unaudited cut
+
+**Saved progress**:
+What a failed or interrupted video attempt keeps for Retry: the plan's accepted calls, even when the plan was unfinished, its set pieces, and every cut that was not marked failed, with their narration. Retry continues from it instead of starting again.
+_Avoid_: Cache, checkpoint
 
 **Visual frequency**:
 The learner's one app-wide choice of how readily the tutor draws visuals and sketches: Sparing, Often, the default, or Only when asked. Often asks for a sketch wherever a section has a shape and a visual beside them where a richer or interactive picture helps the main idea; Only when asked draws either only at the learner's request. It does not affect videos.
