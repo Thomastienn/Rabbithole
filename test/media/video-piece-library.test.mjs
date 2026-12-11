@@ -62,7 +62,8 @@ export function Note({ x, y }) { return <div style={{ left: x, top: y, backgroun
                     const choice = {
                         Champ: { use: 'reuse', reason: 'fits', id: id('Winner') },
                         Loser: { use: 'improve', reason: 'needs a slimmer bar', id: id('Box') },
-                        Note: { use: 'new', reason: 'no saved note card' },
+                        // A second improve of the same saved piece is saved as a new piece.
+                        Note: { use: 'improve', reason: 'no saved note card', id: id('Box') },
                     }[name];
                     return complete(
                         emit,
@@ -164,7 +165,7 @@ export function Note({ x, y }) { return <div style={{ left: x, top: y, backgroun
     assert.deepEqual(JSON.parse(row.source).pieceChoices, [
         { piece: 'Champ', choice: 'reuse', reason: 'fits' },
         { piece: 'Loser', choice: 'improve', reason: 'needs a slimmer bar' },
-        { piece: 'Note', choice: 'new', reason: 'no saved note card' },
+        { piece: 'Note', choice: 'improve', reason: 'no saved note card' },
     ]);
     assert.ok(
         logs.some((l) =>
