@@ -247,7 +247,6 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
                     from,
                     // Saving mode fetches no reference photos; exhibits stay.
                     searching: searching && !video.saving,
-                    pictures: true,
                     ...options,
                 }).then((references) => {
                     // Nor shows the ones a Retry would keep.
@@ -287,12 +286,13 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
                 if (name === 'add_cut' && cuts === 1) brief(builder.plan(), builder.threeD());
                 if (!video.data) return save(video, deps, { ...carried, planning: calls });
                 const finished = name === 'finish_video';
-                video.planned = finished;
                 if (finished) delete video.data.planning;
                 else video.data.planning = calls;
                 if (name === 'add_cut') added(cuts - 1);
                 video.persist();
                 if (name === 'add_cut' && cuts > 1) release(cuts - 2);
+                // The count is known once the last cut is in the list, so no report has fewer rows than it.
+                video.planned ||= finished;
                 if (finished) release(cuts - 1);
             } catch (error) {
                 video.stop(error);
@@ -300,9 +300,9 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
         };
         if (done) {
             brief(prior.plan);
-            video.planned = true;
             prior.plan.cuts.forEach((_, i) => {
                 added(i);
+                video.planned = i === prior.plan.cuts.length - 1;
                 release(i);
             });
         } else
@@ -494,8 +494,8 @@ function progress(video, deps) {
         if (live.pieces === null) return say('pieces');
         const waiting = live.cuts.slice(0, 2).find((c) => !playable(c));
         const phase = waiting && CUT_STATES[cutState(waiting)].phase;
-        // Too few cuts so far to know playback can start.
-        if (phase === 'writing' || (!waiting && !video.planned && live.cuts.length < 2))
+        // The player opens only once the plan is finished, so it knows where the video ends.
+        if (phase === 'writing' || (!waiting && !video.planned))
             return say('writing', undefined, {
                 cut: live.cuts.filter((c) => c.code).length,
                 cuts: count(),

@@ -312,6 +312,17 @@ test('the plan streams: set pieces start before finish_video, and cut 1 is writt
                 () => assert.ok(!written(2), 'cut 2 waits for add_cut 3'),
                 cutAt(3),
                 () => waitFor(() => written(2), 'cut 2 writer'),
+                // Cuts 1 and 2 ready mid-plan still do not open the player: the video's end is not known yet.
+                () =>
+                    waitFor(
+                        () =>
+                            phases.some(
+                                (p) => p.cutRows?.filter((r) => r.state === 'ready').length >= 2,
+                            ),
+                        'cuts 1 and 2 ready',
+                    ),
+                () =>
+                    assert.ok(!phases.some((p) => p.phase === 'playable'), 'no playable mid-plan'),
                 ['finish_video'],
             ],
         ],
