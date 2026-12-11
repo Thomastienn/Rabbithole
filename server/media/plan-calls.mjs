@@ -27,6 +27,11 @@ const MARK = {
 const START = tool('start_video', 'Start the plan with its title and description.', {
     title: str('Short title, at most 160 characters.'),
     description: str('One or two sentences, at most 280 characters.'),
+    threeD: {
+        type: 'boolean',
+        description:
+            'Whether any cut will be 3D; set pieces are drawn before the cuts are all added.',
+    },
 });
 const AREA = tool('add_area', 'Add one layout area of the frame.', {
     name: str('Area name.'),
@@ -102,7 +107,7 @@ const CUT = tool(
 const exhibitTool = (clips) =>
     tool(
         'add_exhibit',
-        'Add one real web exhibit to a Remotion cut already added; at most two per cut.',
+        'Add one real web exhibit to the Remotion cut just added, right after its add_cut; at most two per cut.',
         {
             cut: { type: 'integer', description: '1-based cut number.' },
             kind: { type: 'string', enum: ['image', 'quote', ...(clips ? ['clip'] : [])] },
@@ -139,6 +144,7 @@ const CUT_FIELDS = [
     'endState',
     'emphasis',
 ];
+const BRIEF = ['add_area', 'add_colour', 'find_pieces', 'add_object', 'add_term'];
 const OBJECT_FIELDS = ['name', 'position', 'colorRole', 'look', 'referenceQuery', 'piece'];
 const pick = (input, fields) =>
     Object.fromEntries(Object.entries(input).filter(([k, v]) => fields.includes(k) && v != null));
@@ -190,7 +196,9 @@ export function planBuilder({
     const found = new Map();
     let finished = false,
         accepted = 0,
-        texting = false;
+        texting = false,
+        // Declared by start_video: set pieces start before every cut is known, so their 3D forms cannot wait.
+        threeD;
     const tools = [
         START,
         AREA,
@@ -211,8 +219,12 @@ export function planBuilder({
                 fail('title must be a short title, at most 160 characters.');
             if (!text(input.description) || input.description.length > 280)
                 fail('description must be one or two sentences, at most 280 characters.');
+            if (typeof input.threeD !== 'boolean')
+                fail('threeD must be true when any cut will be 3D, else false.');
+            if (plan.cuts.length) fail('start_video comes once, before the cuts.');
             plan.title = input.title;
             plan.description = input.description;
+            threeD = input.threeD;
             return 'Video started.';
         },
         add_area(input) {
@@ -278,6 +290,7 @@ export function planBuilder({
             return 'Term added.';
         },
         add_cut(input) {
+            if (threeD === undefined) fail('call start_video before the first add_cut.');
             const i = plan.cuts.length,
                 cut = pick(input, CUT_FIELDS);
             // Cosmetic defaults: a Manim cut is flat, and an unreadable join is a scene change with the fade.
@@ -290,6 +303,10 @@ export function planBuilder({
             const field = cutProblem(cut, i);
             if (field)
                 fail(FIX[field === 'emphasis' && cut.dimension === '3d' ? 'emphasis3d' : field]);
+            if (cut.dimension === '3d' && !threeD)
+                fail(
+                    'dimension "3d" contradicts start_video, which declared no 3D cuts; make this cut "2d".',
+                );
             plan.cuts.push(cut);
             return `Cut ${i + 1} added.`;
         },
@@ -297,6 +314,11 @@ export function planBuilder({
             const cut = plan.cuts[n - 1];
             if (!Number.isInteger(n) || !cut)
                 fail(`cut must be the number of a cut already added (1 to ${plan.cuts.length}).`);
+            // The cut before the latest has started, so it can take no more exhibits.
+            if (n !== plan.cuts.length)
+                fail(
+                    `Exhibits follow their cut: add each right after its add_cut, before the next cut. Cut ${n} is done; only cut ${plan.cuts.length} takes exhibits now.`,
+                );
             if (cut.engine !== 'remotion')
                 fail('cut must be a Remotion cut; Manim cuts have no exhibits.');
             const tried = { ...cut, exhibits: [...(cut.exhibits ?? []), exhibit] };
@@ -323,6 +345,11 @@ export function planBuilder({
     const run = (name, input) => {
         if (!tools.some((t) => t.name === name) || !input || typeof input !== 'object')
             fail(`Use ${tools.map((t) => t.name).join(', ')}.`);
+        // The brief is complete at the first cut, when set pieces start from it.
+        if (BRIEF.includes(name) && plan.cuts.length)
+            fail(
+                'The style brief is closed once cuts start: add areas, colours, objects and terms before the first add_cut.',
+            );
         const result = calls[name](input);
         accepted++;
         log.push({ name, input });
@@ -364,6 +391,8 @@ export function planBuilder({
             );
         },
         plan: assembled,
+        // Whether start_video declared a 3D cut.
+        threeD: () => !!threeD,
         // Saved calls of an unfinished plan, run again in order; one no longer valid here is skipped.
         async seed(saved) {
             for (const { name, input } of saved)

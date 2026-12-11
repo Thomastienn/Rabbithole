@@ -53,7 +53,8 @@ export function mediaJobs(ctx) {
         // What Retry of a failed or interrupted attempt continues from: the plan and its good cuts, or part of a plan.
         if (['failed', 'interrupted'].includes(a.status)) {
             const saved = readSaved(a.source);
-            if (saved?.plan)
+            // A plan still being written when the attempt stopped counts as part of a plan.
+            if (saved?.plan && !saved.planning)
                 a.saved = {
                     cuts: saved.cuts.filter((c) => c.status !== 'failed' && c.code).length,
                     of: saved.plan.cuts.length,

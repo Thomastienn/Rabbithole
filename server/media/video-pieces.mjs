@@ -141,10 +141,11 @@ export async function writeSetPieces({
     onDrawing = () => {},
     // Reference photos ({name, image}) the writer sees as images.
     photos = [],
+    // A 3D cut draws each object with its <Name>3D mesh group; only the 2D names go to the library. A plan still
+    // being built declares it.
+    solid = plan.cuts.some((c) => c.dimension === '3d'),
 }) {
     const objects = plan.styleBrief.recurringObjects.filter((o) => o.look);
-    // A 3D cut draws each object with its <Name>3D mesh group; only the 2D names go to the library.
-    const solid = plan.cuts.some((c) => c.dimension === '3d');
     const found = await matches(objects.map((o) => o.look));
     signal.throwIfAborted();
     const library = names.map((_, i) => {
@@ -445,6 +446,7 @@ export async function drawPieces(video, deps) {
         signal,
         piece: (id) => deps.store.pieceTree(id),
         onDrawing: video.onDrawing,
+        solid: video.solid,
         // The piece writer sees the reference photos only if it reads images.
         photos: deps.readsImages
             ? video.references.map((r) => ({

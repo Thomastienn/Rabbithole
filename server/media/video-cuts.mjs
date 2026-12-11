@@ -16,11 +16,13 @@ import { cutWork } from './video-workspace.mjs';
 export const cutRows = (cuts, plan) =>
     cuts.map((c, i) => ({ cut: i + 1, title: plan.cuts[i].purpose, state: cutState(c) }));
 
-// A cut's final validation or render failure; provider, sign-in and runtime errors keep their own wording.
+// A cut's final validation or render failure; provider, sign-in and runtime errors keep their own wording. count:
+// the plan's cut count, unknown (omitted) while the plan is still being built.
 export const cutError = (reason, index, count) =>
     new Error(
-        `Cut ${index + 1} of ${count}: ${withoutPaths(reason).replace(/\.$/, '')}. Retry keeps the other cuts.`,
+        `Cut ${index + 1}${count ? ` of ${count}` : ''}: ${withoutPaths(reason).replace(/\.$/, '')}. Retry keeps the other cuts.`,
     );
+const cutCount = (video) => video.planned && video.plan.cuts.length;
 
 // A tool-calling writer submits through submit_cut until one submission validates; each error goes back to it.
 // validate(code) checks a submission and returns the accepted cut code; failed is this attempt's failed code.
@@ -55,11 +57,24 @@ function cutSubmission(validate, failed, mcp) {
     return submission;
 }
 
-// A new attempt's cut state on the video: Retry keeps code from cuts not marked failed and timing whose audio was
-// copied; the rest is written again.
-export function startCuts(video, kept) {
-    video.cuts = video.plan.cuts.map((c, i) => ({
-        engine: c.engine,
+// A new attempt's cut state on the video, empty until the plan's cuts start (startCut).
+export function startCuts(video) {
+    video.cuts = [];
+    // Each audit shares its pre-audit last frame with the next cut's audit, so audits never wait on each other.
+    video.lastFrames = [];
+    video.attempts = [];
+    // Piece improvements an audit started, and the library pieces already flagged.
+    video.improving = [];
+    video.flagged = new Set();
+    return video.cuts;
+}
+
+// The next cut's state, once its plan entry is final: Retry keeps code from cuts not marked failed and timing whose
+// audio was copied; the rest is written again.
+export function startCut(video, kept) {
+    const i = video.cuts.length;
+    video.cuts.push({
+        engine: video.plan.cuts[i].engine,
         status: 'pending',
         code: (kept[i]?.status !== 'failed' && kept[i]?.code) || null,
         timing: kept[i]?.timing ?? null,
@@ -71,15 +86,9 @@ export function startCuts(video, kept) {
                 audited: true,
                 ...(kept[i].emphasis && { emphasis: kept[i].emphasis }),
             }),
-    }));
-    // Each audit shares its pre-audit last frame with the next cut's audit, so audits never wait on each other.
-    video.lastFrames = video.cuts.map(() => Promise.withResolvers());
-    // Narration depends only on the plan, never on a cut writer or a neighbouring cut finishing.
-    video.attempts = video.cuts.map(() => 0);
-    // Piece improvements an audit started, and the library pieces already flagged.
-    video.improving = [];
-    video.flagged = new Set();
-    return video.cuts;
+    });
+    video.lastFrames.push(Promise.withResolvers());
+    video.attempts.push(0);
 }
 
 const exhibitsOf = (video, index) => video.exhibits.filter((e) => e.cut === index);
@@ -214,7 +223,7 @@ async function rewrite(video, index, deps, reason) {
         video.persist();
         return;
     }
-    throw cutError(error.message, index, plan.cuts.length);
+    throw cutError(error.message, index, cutCount(video));
 }
 
 // What the engine plays beyond the code, such as a rendered clip; whether it made one.
@@ -397,7 +406,7 @@ async function narrate(video, index, deps) {
         audioFrames: timing.durationInFrames,
         durationInFrames: timing.durationInFrames + CUT_PAUSE_FRAMES,
         entry: index > 0 ? cutJoin(plan.cuts[index]) : null,
-        // The last cut fades out at the end of the video.
+        // A cut starts once the next cut or the plan's finish arrives; the last cut fades out at the end of the video.
         exit: index < plan.cuts.length - 1 ? cutJoin(plan.cuts[index + 1]) : cutJoin({}),
     };
     await writeFile(join(dir, 'narration.json'), JSON.stringify(cut.timing));
@@ -429,7 +438,7 @@ export async function makeCut(video, index, deps) {
                     if (e.code) throw e;
                     const reason = withoutPaths(e.diagnostic ?? e.message);
                     if (attempts[index] >= CUT_ATTEMPTS)
-                        throw cutError(reason, index, plan.cuts.length);
+                        throw cutError(reason, index, cutCount(video));
                     await rewrite(video, index, deps, reason);
                 }
             try {
@@ -438,7 +447,7 @@ export async function makeCut(video, index, deps) {
             } catch (e) {
                 if (!e.crashed && !e.repair) throw e;
                 if (attempts[index] >= CUT_ATTEMPTS)
-                    throw cutError(e.message, index, plan.cuts.length);
+                    throw cutError(e.message, index, cutCount(video));
                 await rewrite(video, index, deps, e.message);
             }
         }
