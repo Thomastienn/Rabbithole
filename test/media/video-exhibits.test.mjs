@@ -156,6 +156,8 @@ test('a video with exhibits fetches them, drops a failed one, hands the rest to 
     assert.ok(writers.every((w) => w.instructions.includes(EXHIBIT_NOTE)));
     // The planned list never reaches the writers; each sees only its cut's fetched exhibits.
     assert.ok(writers.every((w) => w.input.cut.exhibits === undefined));
+    // Cuts start as the plan streams in, so writers may run in any order; cut 1 has no previous end state.
+    writers.sort((a, b) => !!a.input.previousEndState - !!b.input.previousEndState);
     assert.deepEqual(
         writers.map((w) => w.input.exhibits),
         [
@@ -182,6 +184,7 @@ test('a video with exhibits fetches them, drops a failed one, hands the rest to 
     );
     assert.deepEqual(warnings, ['WARN video exhibit dropped: image returned HTTP 404']);
     // A later export render reads the same exhibits, the image inlined as a data URL.
+    staged.sort((a, b) => Object.keys(a)[0].localeCompare(Object.keys(b)[0]));
     assert.deepEqual(staged, [
         {
             exhibit1: {
@@ -203,7 +206,10 @@ test('a video with exhibits fetches them, drops a failed one, hands the rest to 
         },
     ]);
     assert.deepEqual(
-        store.resources(tree.id).map(({ url, title, site, kind }) => ({ url, title, site, kind })),
+        store
+            .resources(tree.id)
+            .map(({ url, title, site, kind }) => ({ url, title, site, kind }))
+            .sort((a, b) => a.kind.localeCompare(b.kind)),
         [
             {
                 url: 'https://museum.example/ada.png',
@@ -325,6 +331,7 @@ test('a muted clip exhibit is planned only with the downloader, staged for the M
         },
     ]);
     assert.deepEqual(warnings, ['WARN video exhibit dropped: image returned HTTP 404']);
+    staged.sort((a, b) => Object.keys(a)[0].localeCompare(Object.keys(b)[0]));
     assert.deepEqual(staged, [
         {
             exhibit1: {

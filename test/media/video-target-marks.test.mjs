@@ -24,6 +24,7 @@ const cut = (dimension, emphasis) => ({
 
 test("a 3D cut's mark without target is refused with a plain error; with one it is accepted", () => {
     const { run } = planBuilder();
+    run('start_video', { title: 'Rocket', description: 'A launch.', threeD: true });
     assert.throws(
         () => run('add_cut', cut('3d', [{ tool: 'cursor', sentence: 0, x: 960, y: 540 }])),
         /3D cut must .* a target naming the set piece/,
@@ -50,6 +51,7 @@ test("a 3D cut's mark without target is refused with a plain error; with one it 
 
 test("a 2D cut's mark with x and y is accepted as today, and a target alone is not", () => {
     const { run } = planBuilder();
+    run('start_video', { title: 'Rocket', description: 'A launch.', threeD: false });
     assert.equal(
         run('add_cut', cut('2d', [{ tool: 'cursor', sentence: 0, x: 960, y: 540 }])),
         'Cut 1 added.',

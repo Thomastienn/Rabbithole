@@ -128,13 +128,16 @@ export async function fetchExhibit(
     throw last;
 }
 
-// Fetches every planned exhibit; a failed one is dropped with a warning and its cut is written without it.
-// Image and clip bytes are saved in their cut folder, where staging inlines them into the cut's host data.
+// Fetches one cut's planned exhibits; a failed one is dropped with a warning and its cut is written without it.
+// Image and clip bytes are saved in their cut folder, where staging inlines them into the cut's host data. Ids count
+// planned exhibits across the plan, so they stay the same however the cuts' fetches interleave.
 export async function fetchExhibits(
     plan,
+    cut,
     { fetch, workspace, signal, wait, onWarning, onExhibit },
 ) {
-    const planned = plan.cuts.flatMap((c, cut) => (c.exhibits ?? []).map((e) => ({ ...e, cut })));
+    const before = plan.cuts.slice(0, cut).reduce((n, c) => n + (c.exhibits?.length ?? 0), 0);
+    const planned = (plan.cuts[cut].exhibits ?? []).map((e) => ({ ...e, cut }));
     const fetched = await wait(
         Promise.all(
             planned.map((p) =>
@@ -151,7 +154,7 @@ export async function fetchExhibits(
         if (!e) continue;
         const { bytes, ...meta } = e,
             { cut, show } = planned[n],
-            id = `exhibit${n + 1}`;
+            id = `exhibit${before + n + 1}`;
         const file = bytes && `exhibits/${id}`;
         if (bytes) {
             await mkdir(join(cutWork(workspace, cut), 'exhibits'), {
@@ -168,12 +171,11 @@ export async function fetchExhibits(
 
 // One photo per set piece whose object carries a reference query, fetched once per distinct query before set pieces
 // are drawn; a failed or empty search leaves that piece without one. Files sit in the attempt's references folder,
-// never in a cut folder, so no cut can show them. pictures: some cut's engine draws set pieces.
+// never in a cut folder, so no cut can show them.
 export async function fetchReferences(
     plan,
-    { fetch, workspace, signal, wait, onWarning, onReference, pictures },
+    { fetch, workspace, signal, wait, onWarning, onReference },
 ) {
-    if (!pictures) return [];
     const names = pieceNames(plan),
         objects = plan.styleBrief.recurringObjects.filter((o) => o.look);
     const queries = [...new Set(objects.map((o) => o.referenceQuery).filter(Boolean))];
@@ -203,33 +205,33 @@ export async function fetchReferences(
     return references;
 }
 
-// A new plan's exhibits and reference photos, each credited as a resource of the learning tree; fetch is the
-// exhibit fetcher. Retry keeps the first attempt's: exhibit files came along with the cut folders, and the
-// reference folder is copied from the previous attempt's workspace (from).
-export async function videoMedia({ plan, prior, from, searching, fetch, credit, ...options }) {
-    if (prior?.plan)
-        return {
-            exhibits: prior.exhibits ?? [],
-            references: prior.references?.length
-                ? await cp(join(from, 'references'), join(options.workspace, 'references'), {
-                      recursive: true,
-                  }).then(
-                      () => prior.references,
-                      () => [],
-                  )
-                : [],
-        };
-    const exhibits = await fetchExhibits(plan, {
-        fetch,
-        ...options,
-        onExhibit: (e) => credit({ url: e.url, title: e.title, site: e.site, kind: e.kind }),
-    });
-    const references = searching
-        ? await fetchReferences(plan, {
+// A plan's reference photos, credited as resources of the learning tree, once its brief is complete; fetch is the
+// exhibit fetcher. Retry keeps the first attempt's: the reference folder is copied from the previous attempt's
+// workspace (from).
+export async function videoReferences({ plan, prior, from, searching, fetch, credit, ...options }) {
+    if (prior?.references?.length)
+        return cp(join(from, 'references'), join(options.workspace, 'references'), {
+            recursive: true,
+        }).then(
+            () => prior.references,
+            () => [],
+        );
+    return searching
+        ? fetchReferences(plan, {
               fetch,
               ...options,
               onReference: (r) => credit({ ...r, kind: 'image' }),
           })
         : [];
-    return { exhibits, references };
 }
+
+// One cut's exhibits, credited as resources. Retry keeps the earlier attempt's: all of a finished plan's, and those
+// of a cut an unfinished plan started making; their files came along with its folder.
+export const cutExhibits = ({ plan, cut, prior, fetch, credit, ...options }) =>
+    prior?.cuts?.[cut] && (!prior.planning || prior.cuts[cut].status !== 'pending')
+        ? (prior.exhibits ?? []).filter((e) => e.cut === cut)
+        : fetchExhibits(plan, cut, {
+              fetch,
+              ...options,
+              onExhibit: (e) => credit({ url: e.url, title: e.title, site: e.site, kind: e.kind }),
+          });

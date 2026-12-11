@@ -121,7 +121,7 @@ export const callText = (calls) =>
         .join('\n');
 // Today's plan shape as the planning calls that build it.
 export const planCalls = ({ title, description, styleBrief: b, cuts }) => [
-    ['start_video', { title, description }],
+    ['start_video', { title, description, threeD: cuts.some((c) => c.dimension === '3d') }],
     ...b.layoutAreas.map((a) => ['add_area', a]),
     ...Object.entries(b.paletteRoles).map(([role, ink]) => [
         'add_colour',
