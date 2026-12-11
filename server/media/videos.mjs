@@ -206,6 +206,8 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
             stop: video.stop,
             onWarning: deps.onWarning,
         });
+        // An engine that cannot run here stops a Retry before its kept cuts are saved over.
+        prior?.plan?.cuts.forEach((c) => kinds[c.engine].ready());
         const from = prior?.plan && attemptWork(dir, artifact.id, previous.attempt);
         const options = {
             fetch: (planned) =>
@@ -228,10 +230,7 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
             plan.styleBrief.palette =
                 prior?.plan?.styleBrief.palette || videoPalette(JSON.parse(artifact.input).theme);
             video.solid = solid;
-            video.engines = [];
-            video.exhibits = [];
-            video.references = [];
-            video.names = [];
+            Object.assign(video, { engines: [], exhibits: [], references: [], names: [] });
             video.data = { plan, cuts: startCuts(video) };
             progress(video, deps);
         };
@@ -302,7 +301,6 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
         if (done) {
             brief(prior.plan);
             video.planned = true;
-            video.persist();
             prior.plan.cuts.forEach((_, i) => {
                 added(i);
                 release(i);

@@ -141,7 +141,7 @@ async function validate(video, index, raw) {
 
 // Writes the cut, or with a reason repairs it, until its code validates or its attempts run out.
 async function rewrite(video, index, deps, reason) {
-    const { cuts, attempts, plan, signal } = video;
+    const { cuts, attempts, signal } = video;
     let error = reason && new Error(reason),
         failed = reason && cuts[index].code;
     // A live row state only; the job phase still moves forward.
@@ -422,7 +422,7 @@ async function narrate(video, index, deps) {
 // renders it before its audit, which sees frames of the clip, and a failed render spends a repair. A crashed cut or
 // a failed audit fix is repaired, then shot again. A failed cut stops the whole video.
 export async function makeCut(video, index, deps) {
-    const { plan, signal, engines, attempts } = video;
+    const { signal, engines, attempts } = video;
     const cut = video.cuts[index];
     cut.status = 'writing';
     video.persist();

@@ -350,9 +350,7 @@ test('a cut that fails while the plan streams stops the job, and Retry continues
             [
                 ...calls.slice(0, split),
                 // Cut 1 fails while the planner still writes; the planner never gets to finish.
-                () => waitFor(() => events.includes('cut 1'), 'cut 1 writer'),
-                () => new Promise((r) => setTimeout(r, 300)),
-                ...calls.slice(split),
+                () => new Promise(() => {}),
             ],
             calls.slice(split),
         ],
