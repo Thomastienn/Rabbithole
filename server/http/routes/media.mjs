@@ -3,7 +3,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { mediaPath } from '../../media/videos.mjs';
-import { playable } from '../../media/cut-state.mjs';
+import { servedCode } from '../../media/cut-state.mjs';
 import { withParts } from '../../media/video-pieces.mjs';
 import { briefPalette, videoPalette } from '../../media/video-colors.mjs';
 import { readable } from '../jobs/media.mjs';
@@ -204,7 +204,7 @@ export async function mediaRoutes(req, res, url, ctx, body) {
                 .pipe(res);
             return true;
         }
-        // Live playback: only a pending or saved cut-format video, only playable cuts, files located from server ids.
+        // Live playback: only a pending or saved cut-format video, only ready or draft cuts, files located from server ids.
         // A library video plays by its id alone, since its learning tree may be gone.
         const cutsMatch =
             url.pathname.match(
@@ -224,6 +224,7 @@ export async function mediaRoutes(req, res, url, ctx, body) {
                 ['pending', 'ready'].includes(artifact.status) &&
                 readSaved(artifact.source);
             if (!data) return json(res, 404, { error: 'Live video not available.' });
+            const work = attemptWork(dir, artifact.id, artifact.attempt);
             if (!file)
                 return json(res, 200, {
                     // The video's own theme, so live cuts match its rendered Manim clips and export.
@@ -237,34 +238,44 @@ export async function mediaRoutes(req, res, url, ctx, body) {
                         ...e,
                         media: !!file,
                     })),
-                    cuts: data.cuts.map((cut, i) => ({
-                        engine: cut.engine,
-                        emphasis: cut.emphasis ?? data.plan.cuts[i].emphasis ?? [],
-                        timing: cut.timing,
-                        // A cut played from its clip sends no code.
-                        code: playable(cut) && !cut.clip ? compileCut(cut.code) : null,
-                        playable: playable(cut),
-                    })),
+                    // A cut plays live when ready or as a draft (ADR 0031): served is its code then.
+                    cuts: await Promise.all(
+                        data.cuts.map(async (cut, i) => {
+                            const served = servedCode(cut);
+                            return {
+                                engine: cut.engine,
+                                emphasis: cut.emphasis ?? data.plan.cuts[i].emphasis ?? [],
+                                timing: cut.timing,
+                                // A cut played from its clip sends no code, but its clip's version, so a fix's
+                                // render replaces the draft's.
+                                code: served && !cut.clip ? compileCut(served) : null,
+                                ...(served &&
+                                    cut.clip && {
+                                        clip: (
+                                            await stat(cutClip(cutWork(work, i))).catch(() => null)
+                                        )?.mtimeMs,
+                                    }),
+                                playable: !!served,
+                            };
+                        }),
+                    ),
                 });
             if (file === 'exhibit') {
                 const exhibit = data.exhibits?.[Number(index)];
                 const bytes =
                     exhibit?.file &&
-                    (await readFile(
-                        join(
-                            cutWork(attemptWork(dir, artifact.id, artifact.attempt), exhibit.cut),
-                            exhibit.file,
-                        ),
-                    ).catch(() => null));
+                    (await readFile(join(cutWork(work, exhibit.cut), exhibit.file)).catch(
+                        () => null,
+                    ));
                 if (!bytes) return json(res, 404, { error: 'Exhibit not available.' });
                 res.writeHead(200, { 'Content-Type': exhibit.type });
                 res.end(bytes);
                 return true;
             }
             const cut = data.cuts[Number(index)];
-            if (!cut || !playable(cut) || (file === 'clip' && !cut.clip))
+            if (!cut || !servedCode(cut) || (file === 'clip' && !cut.clip))
                 return json(res, 404, { error: 'Cut not available.' });
-            const cutDir = cutWork(attemptWork(dir, artifact.id, artifact.attempt), Number(index));
+            const cutDir = cutWork(work, Number(index));
             const path = file === 'clip' ? cutClip(cutDir) : cutAudio(cutDir);
             const bytes = await readFile(path).catch(() => null);
             if (!bytes) return json(res, 404, { error: 'Cut not available.' });

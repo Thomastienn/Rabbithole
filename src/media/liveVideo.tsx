@@ -1,7 +1,7 @@
 // The live video composition: cuts in order, each with the same ground, join, narration and subtitles as the
 // rendered cut (CUT_ENTRY in server/media/video-cut.mjs); an unready cut holds playback on the previous cut's
 // last frame until it is ready.
-import { Component, useEffect, type ComponentType, type ReactNode } from 'react';
+import { Component, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import {
     AbsoluteFill,
     Audio,
@@ -193,6 +193,19 @@ function Narrated({ cut }: { cut: LiveCut }) {
     );
 }
 
+// A cut keeps the version it started with until it ends (ADR 0031): a fixed draft, or one taken back for repair,
+// changes from the next time the cut starts. Only a hold takes a newly ready version at once.
+function Latched({ cut, previous }: { cut: LiveCut; previous?: LiveCut }) {
+    const frame = useCurrentFrame(),
+        shown = useRef(cut);
+    if (frame === 0 || !ready(shown.current)) shown.current = cut;
+    return ready(shown.current) ? (
+        <Narrated cut={shown.current} />
+    ) : (
+        <Buffering previous={previous} />
+    );
+}
+
 export default function LiveVideo({ cuts }: { cuts: LiveCut[] }) {
     return (
         <Series>
@@ -201,7 +214,7 @@ export default function LiveVideo({ cuts }: { cuts: LiveCut[] }) {
                     key={i}
                     durationInFrames={cut.timing?.durationInFrames ?? PLACEHOLDER}
                 >
-                    {ready(cut) ? <Narrated cut={cut} /> : <Buffering previous={cuts[i - 1]} />}
+                    <Latched cut={cut} previous={cuts[i - 1]} />
                 </Series.Sequence>
             ))}
         </Series>

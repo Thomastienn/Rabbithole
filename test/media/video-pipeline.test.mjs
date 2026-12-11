@@ -129,5 +129,9 @@ test('a video started in Saving mode makes no audit, fix or piece improvement, s
             ['written', composition.trim()],
         ],
     );
+    assert.ok(
+        cuts.every((c) => c.checked === undefined),
+        'with no audit to wait for, no cut plays as a draft',
+    );
     assert.ok(stages.includes('saved'));
 });

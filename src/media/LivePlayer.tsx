@@ -11,6 +11,8 @@ type LiveCuts = {
         engine: string;
         playable: boolean;
         code: string | null;
+        // A clip's version: a fix's render replaces the draft's.
+        clip?: number;
         timing: unknown;
         emphasis: unknown[];
     }[];
@@ -36,9 +38,10 @@ export default function LivePlayer({
             last = '';
         const base = cuts,
             blobs = new Map<string, Blob>();
-        const blob = async (key: string) => {
+        // key names the blob; path, when given, is where it is fetched from.
+        const blob = async (key: string, path = key) => {
             if (blobs.has(key)) return;
-            const response = await serverFetch(`${base}/${key}`);
+            const response = await serverFetch(`${base}/${path}`);
             if (response.ok) blobs.set(key, await response.blob());
         };
         (async () => {
@@ -54,7 +57,9 @@ export default function LivePlayer({
                                     : [
                                           blob(`${i}/narration`),
                                           // A cut played from its clip arrives without code.
-                                          ...(cut.code ? [] : [blob(`${i}/clip`)]),
+                                          ...(cut.code
+                                              ? []
+                                              : [blob(`${i}/clip@${cut.clip}`, `${i}/clip`)]),
                                       ],
                             ),
                             ...(data.exhibits ?? []).flatMap((e, i) =>
@@ -78,7 +83,7 @@ export default function LivePlayer({
                                     cuts: data.cuts.map((cut, i) => ({
                                         ...cut,
                                         audio: blobs.get(`${i}/narration`),
-                                        clip: blobs.get(`${i}/clip`),
+                                        clip: blobs.get(`${i}/clip@${cut.clip}`),
                                     })),
                                 },
                                 '*',
