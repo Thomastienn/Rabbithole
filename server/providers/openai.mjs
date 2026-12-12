@@ -32,6 +32,8 @@ export { EndpointError };
 
 // Model calls in one reply before the tool loop gives up.
 const TOOL_ROUNDS = 30;
+// A video plan is one call per cut, object and term, so a long video needs more.
+const PLAN_ROUNDS = 150;
 
 // The list of saved custom endpoints; each entry is registered as its own provider.
 export class OpenAI {
@@ -309,14 +311,15 @@ class Endpoint {
             // Every request asks for usage; tool turns sum each model call's report.
             const total = { input: 0, output: 0, cacheRead: 0 };
             // The loop ends when the model answers without tool calls or with only end-of-reply app calls, on Stop,
-            // or after TOOL_ROUNDS model calls, so a model that repeats a tool call cannot keep charging unwatched.
+            // or after the round limit's model calls, so a model that repeats a tool call cannot keep charging unwatched.
+            const limit = tree.stage === 'plan' ? PLAN_ROUNDS : TOOL_ROUNDS;
             for (let rounds = 0; ; rounds++) {
                 // The server may end the run here once the reply's end section is in (ADR 0016).
                 emit({ type: 'response' });
                 if (signal.reason === ENDED) break;
-                if (rounds === TOOL_ROUNDS)
+                if (rounds === limit)
                     throw new EndpointError(
-                        `Custom endpoint was still calling tools after ${TOOL_ROUNDS} rounds, so the reply was stopped. Partial reply saved; try again or choose another model.`,
+                        `Custom endpoint was still calling tools after ${limit} rounds, so the reply was stopped. Partial reply saved; try again or choose another model.`,
                     );
                 call = idleLimit(signal);
                 const response = await this.#fetch(saved, '/chat/completions', call, {

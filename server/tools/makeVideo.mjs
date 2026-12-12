@@ -1,7 +1,7 @@
 // make_video: an app tool the server runs itself; the video planner gets the conversation as context.
 const TOPIC = 200;
 // The planner reads the conversation so far; a resource bound, not a rule the tutor sees.
-const CONTEXT = 6000;
+const CONTEXT = 60000;
 
 export const MAKE_VIDEO = {
     name: 'make_video',

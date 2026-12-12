@@ -2,18 +2,12 @@ import { readFileSync } from 'node:fs';
 import { mkdir, rm, cp, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { edgeNarration } from './narration.mjs';
-import {
-    pieceNames,
-    PLAN_INSTRUCTIONS,
-    EXHIBITS_NOTE,
-    CLIPS_NOTE,
-    MAX_SOURCE,
-} from './video-plan.mjs';
+import { pieceNames, PLAN_INSTRUCTIONS, EXHIBITS_NOTE, CLIPS_NOTE } from './video-plan.mjs';
 import { fetchExhibit, videoReferences, cutExhibits } from './exhibits.mjs';
 import { detectClips } from './clips.mjs';
 import { startCuts, startCut, makeCut, cutRows } from './video-cuts.mjs';
 import { CUT_STATES, cutState, playable } from './cut-state.mjs';
-import { mediaCall, raced } from './media-call.mjs';
+import { raced } from './media-call.mjs';
 import { planBuilder, PIECES_PLAN_NOTE } from './plan-calls.mjs';
 import { drawPieces, embedded } from './video-pieces.mjs';
 import { sandboxProcess, REPO } from './video-sandbox.mjs';
@@ -76,29 +70,10 @@ export function sandboxSnapshot(workspace, stills, signal) {
 }
 
 const OVERRUN = 'Video generation ran over two hours.';
-const VIDEO_CALL = {
-    role: 'video',
-    bytes: MAX_SOURCE,
-    overflow: 'Video composition exceeds 64 KiB.',
-    incomplete: 'Video composition did not complete.',
-    failed: (reason) => `Video provider failed: ${reason}`,
-};
+// Cuts made at once: each runs a model process and a browser, so a long video must not start them all.
+const CUTS_AT_ONCE = 16;
 
 export const mediaPath = (dir, id) => join(dir, 'videos', `${id}.mp4`);
-
-// The model call the pipeline asks, on one provider and selection; capable: the model calls tools natively.
-// (instructions, input, { signal, stage, cut, onText, images, tools }): stage (plan, pieces, improve, audit, repair,
-// fix or cut) and the cut it serves ride along for the usage meter; tools: { tools, mcp, runTool, textTools } for a
-// call that reports through tool calls.
-export const videoCall =
-    (provider, selection, capable = false) =>
-    (instructions, input, { tools, ...options }) =>
-        mediaCall(provider, selection, VIDEO_CALL, {
-            instructions,
-            input,
-            ...options,
-            tools: tools && { ...tools, capable, reportsByTools: true },
-        });
 
 // Each kind's engine for one job ({ signal, stop, onWarning }): snapshot renders audit stills, manim is
 // { detect, render, check? }.
@@ -183,6 +158,11 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
         work.push(tracked);
         return tracked;
     };
+    // Turns go in playback order: an audit waits for the previous cut's last frame, so that cut must have its turn.
+    let turns = CUTS_AT_ONCE;
+    const waiting = [];
+    const takeTurn = () => (turns ? void turns-- : new Promise((resolve) => waiting.push(resolve)));
+    const giveTurn = () => (waiting.length ? waiting.shift()() : turns++);
     let published = false;
     try {
         controller.signal.throwIfAborted();
@@ -267,14 +247,23 @@ export async function generateVideo({ dir, artifact, previous, signal }, given) 
             video.persist();
             track(
                 (async () => {
-                    const exhibits = await cutExhibits({ plan, cut: i, prior, ...options });
-                    if (exhibits.length) {
-                        video.exhibits.push(...exhibits);
-                        data.exhibits = video.exhibits;
-                        video.persist();
+                    // Exhibits never wait for the turn: a Retry of a finished plan keeps only fetched ones.
+                    const turn = takeTurn();
+                    try {
+                        const exhibits = await cutExhibits({ plan, cut: i, prior, ...options });
+                        if (exhibits.length) {
+                            video.exhibits.push(...exhibits);
+                            data.exhibits = video.exhibits;
+                            video.persist();
+                        }
+                        if (engine.pictures) await video.drawing;
+                        await turn;
+                        controller.signal.throwIfAborted();
+                        await makeCut(video, i, deps);
+                    } finally {
+                        await turn;
+                        giveTurn();
                     }
-                    if (engine.pictures) await video.drawing;
-                    await makeCut(video, i, deps);
                 })(),
             );
         };

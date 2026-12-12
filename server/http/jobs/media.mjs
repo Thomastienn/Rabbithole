@@ -5,7 +5,8 @@ import { accessSync, constants, existsSync, renameSync, rmSync, readdirSync } fr
 import { join } from 'node:path';
 import { generateDiagram } from '../../media/diagram-generator.mjs';
 import { generateVisual } from '../../media/visuals.mjs';
-import { generateVideo, videoCall, videoEngines, mediaPath } from '../../media/videos.mjs';
+import { generateVideo, videoEngines, mediaPath } from '../../media/videos.mjs';
+import { videoCall } from '../../media/video-call.mjs';
 import { exportVideo } from '../../media/video-export.mjs';
 import { edgeNarration } from '../../media/narration.mjs';
 import { VOICES } from '../../board/speech.mjs';

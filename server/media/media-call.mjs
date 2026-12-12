@@ -18,7 +18,7 @@ export async function raced(controller, promise, budget, timedOut) {
     }
 }
 
-// One visual, diagram or video model call. kind: { role, bytes, overflow, tooManyItems?, overflowFirst?, incomplete, failed(reason) }.
+// One visual, diagram or video model call. kind: { role, bytes, items? (32), overflow, tooManyItems?, overflowFirst?, incomplete, failed(reason) }.
 // overflowFirst: the overflow message outranks an unfinished stream (diagrams, which used to abort at the overflow).
 // tools: { capable, textTools, ...native fields }; a model without native tool calls gets textTools in its instructions.
 // stage and cut: a video call's stage and the 1-based cut it serves; they ride on the request for the usage meter.
@@ -30,7 +30,8 @@ export async function mediaCall(
 ) {
     const { capable, textTools = '', ...native } = tools || {};
     const streamed = collectText();
-    const { items } = streamed;
+    const { items } = streamed,
+        most = kind.items ?? 32;
     let overflow;
     try {
         await provider.generate(
@@ -50,9 +51,9 @@ export async function mediaCall(
                 // Past the limit nothing is kept.
                 if (overflow) return items.clear();
                 const bytes = [...items.values()].reduce((n, v) => n + Buffer.byteLength(v), 0);
-                if (items.size > 32 || bytes > kind.bytes) {
+                if (items.size > most || bytes > kind.bytes) {
                     overflow =
-                        items.size > 32 ? (kind.tooManyItems ?? kind.overflow) : kind.overflow;
+                        items.size > most ? (kind.tooManyItems ?? kind.overflow) : kind.overflow;
                     items.clear();
                 } else onText?.(bytes, streamed.text('\n\n'));
             },

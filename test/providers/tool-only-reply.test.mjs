@@ -9,12 +9,12 @@ import { fakeOpenAI, streamReply, streamToolCalls } from '../support/fake-openai
 
 const FINISH = { name: 'finish_video', description: 'Finish.', parameters: { type: 'object' } };
 
-// The model sends finish_video, then stops with no text, as the plan instructions ask.
-async function silentAfterTool(t) {
+// The model calls finish_video, once per round, then stops with no text, as the plan instructions ask.
+async function silentAfterTool(t, calls = 1) {
     const fake = await fakeOpenAI(t);
     let round = 0;
     fake.reply = (req, res) =>
-        round++ === 0
+        round++ < calls
             ? streamToolCalls(res, [{ name: 'finish_video', input: {} }])
             : streamReply(res, []);
     const dir = mkdtempSync(join(tmpdir(), 'tt-tool-only-'));
@@ -49,6 +49,25 @@ test('a video call that reports through tools may end with no text', async (t) =
     );
     assert.equal(answer, '');
     assert.deepEqual(ran, ['finish_video']);
+});
+
+test('a video plan may take more tool rounds than a chat turn', async (t) => {
+    const endpoint = await silentAfterTool(t, 60),
+        ran = [];
+    await endpoint.generate(
+        {
+            model: 'local-tutor',
+            stage: 'plan',
+            reportsByTools: true,
+            tools: [FINISH],
+            runTool: (name) => (ran.push(name), 'ok'),
+        },
+        '{}',
+        () => {},
+        () => {},
+        new AbortController().signal,
+    );
+    assert.equal(ran.length, 60);
 });
 
 test('a tutor turn that ends with no text after a tool still fails', async (t) => {
