@@ -18,7 +18,9 @@ import {
 import { block, source, visualAnswer } from '../support/visual-kit.mjs';
 
 const counts = (n) => ({ input: n, output: n + 1, cacheRead: 1 });
-const measurement = (task, n) => ({ task, ...counts(n) });
+const model = { provider: 'codex', model: 'fixture-model' },
+    unknown = { provider: null, model: null };
+const measurement = (task, n, by = model) => ({ task, ...by, ...counts(n) });
 
 test('reply API attributes retried visuals and every video call, reports running usage, retains retries and survives restart and deletion', async (t) => {
     const planGate = Promise.withResolvers(),
@@ -105,6 +107,7 @@ test('reply API attributes retried visuals and every video call, reports running
         measurement('video', 20),
     ]);
     assert.deepEqual(tree.messages.at(-1).usage.input, 100);
+    assert.equal(tree.messages.at(-1).usage.provider, 'codex', 'a reply carries what prices it');
 
     visualGate.resolve();
     planGate.resolve();
@@ -143,7 +146,7 @@ test('reply API attributes retried visuals and every video call, reports running
     const response = await env.post(`/api/trees/${root.id}/artifacts/${video.id}/retry`);
     assert.equal(response.status, 200);
     await env.app.settled();
-    expected.push({ task: 'video', input: null, output: null, cacheRead: null });
+    expected.push({ task: 'video', ...model, input: null, output: null, cacheRead: null });
     assert.deepEqual((await read()).messages.find((m) => m.id === reply).mediaUsage, expected);
     const history = (await (await env.get('/api/usage')).json()).events;
     assert.equal(history.filter((e) => e.task === 'diagram').length, 2);
@@ -209,10 +212,10 @@ test('older media events acquire identifiable reply links without inventing unav
     assert.deepEqual(
         store.tree(tree.id).messages[0].mediaUsage.map((u) => ({ ...u })),
         [
-            measurement('diagram', 10),
-            { task: 'diagram', input: null, output: null, cacheRead: null },
-            measurement('video', 20),
-            { task: 'diagram', input: null, output: null, cacheRead: null },
+            measurement('diagram', 10, unknown),
+            { task: 'diagram', ...unknown, input: null, output: null, cacheRead: null },
+            measurement('video', 20, unknown),
+            { task: 'diagram', ...unknown, input: null, output: null, cacheRead: null },
         ],
     );
 });

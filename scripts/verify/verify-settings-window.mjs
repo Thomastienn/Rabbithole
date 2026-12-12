@@ -193,7 +193,7 @@ try {
     assert.ok((await text()).includes('202 tokens'));
     assert.deepEqual(
         await ev(`[...${dialog}.querySelectorAll('.usage-legend b')].map(b => b.textContent)`),
-        ['144', '48', '10'],
+        ['144', '48', '10', '$0.0009'],
     );
     for (const s of ['By model', 'By task', 'Values for each'])
         assert.ok((await text()).includes(s), s);

@@ -366,7 +366,14 @@ test('Try a new version changes the current visual as the learner asks, keeps on
                           ...m,
                           mediaUsage: [
                               ...m.mediaUsage,
-                              { task: 'diagram', input: 10, output: 3, cacheRead: 2 },
+                              {
+                                  task: 'diagram',
+                                  provider: 'claude',
+                                  model: 'smart',
+                                  input: 10,
+                                  output: 3,
+                                  cacheRead: 2,
+                              },
                           ],
                       }
                     : m,

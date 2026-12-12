@@ -65,6 +65,7 @@ test('ranges follow the local calendar across year boundaries', () => {
         output: 4,
         cacheRead: 10,
         calls: 2,
+        unpriced: 2,
         unavailable: 1,
     });
     assert.equal(
@@ -85,6 +86,8 @@ test('unavailable counts are never estimated and breakdowns group exact totals',
         output: 7,
         cacheRead: 9,
         reasoning: null,
+        cost: null,
+        unpriced: 2,
         calls: 2,
         unavailable: 1,
     });
@@ -106,6 +109,22 @@ test('reasoning totals count only calls that reported it; none reported stays nu
     assert.deepEqual(
         days.map((d) => d.reasoning),
         [null, null, null, null, 1, 1, 1],
+    );
+});
+
+test('cost sums the priced calls and counts the reported calls without a price', () => {
+    const day = new Date(2026, 0, 2, 9);
+    const events = [
+        ev(day, 'chat', [1e6, 0, 0], 'opus'),
+        ev(day, 'chat', [1e6, 0, 0], 'sonnet'),
+        ev(day),
+        ev(day, 'chat', null, 'opus'),
+    ];
+    const { cost, unpriced, unavailable } = totals(events);
+    assert.deepEqual([cost, unpriced, unavailable], [12, 1, 1]);
+    assert.deepEqual(
+        buckets(events, span('week', day, 2026, null), true).map((d) => d.cost),
+        [null, null, null, null, 12, 12, 12],
     );
 });
 

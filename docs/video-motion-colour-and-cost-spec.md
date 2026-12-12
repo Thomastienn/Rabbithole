@@ -91,7 +91,7 @@ The planner can give a real object its true colour when that colour carries mean
 - Usage events gain two nullable fields: stage (plan, piece, improve, cut, narration, audit, fix, repair) and cut number. The fields are added by a store migration; older rows keep null.
 - The calls that already log a stage name pass it, with the cut number where the call serves one cut, to the usage record.
 - A store query returns a video's usage grouped by stage and model, for the video's current attempt, as the existing per-video join already does. Rows with a null stage are grouped as not recorded.
-- The video card gains a "⋯" button at its bottom that opens the breakdown; it is closed by default and shows tokens only, no prices.
+- The video card gains a "⋯" button at its bottom that opens the breakdown; it is closed by default and shows tokens and their cost at API prices.
 
 ### One-off token report
 
@@ -155,7 +155,6 @@ The planner can give a real object its true colour when that colour carries mean
 
 ## Out of Scope
 
-- Prices, a price table or dollar costs.
 - Recommendations for cutting video cost; the owner studies the report.
 - Camera or motion changes for 2D or Manim cuts.
 - A director or cinematography skill.

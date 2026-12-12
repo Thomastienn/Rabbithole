@@ -18,6 +18,7 @@ import {
     type UsageEvent,
     type UsageRange,
 } from './usage';
+import { usd } from './cost';
 import { request as api } from '../serverAccess';
 
 const SERIES = [
@@ -49,12 +50,26 @@ const calls = (t: Totals) =>
 const cell = (r: Totals, key: 'input' | 'output' | 'cacheRead' | 'total', format = n) =>
     r.calls === 0 && r.unavailable ? '—' : format(key === 'total' ? total(r) : r[key]);
 type Row = ReturnType<typeof breakdown>[number];
+const costColumn = {
+    key: 'cost',
+    header: 'Cost',
+    width: proportional(1, { minWidth: 90 }),
+    align: 'end' as const,
+    renderCell: (r: Row) => (
+        <span>
+            {r.cost === null ? '—' : usd(r.cost)}
+            {r.unpriced > 0 && (
+                <small className="usage-unreported">{n(r.unpriced)} not priced</small>
+            )}
+        </span>
+    ),
+};
 // The values for each period: every series, exact.
 const columns = (first: string) => [
     {
         key: 'name',
         header: first,
-        width: proportional(2, { minWidth: 180 }),
+        width: proportional(1, { minWidth: 90 }),
         renderCell: (r: Row) => <div className="usage-name">{r.name}</div>,
     },
     ...(['input', 'output', 'cacheRead', 'total'] as const).map((key) => ({
@@ -64,6 +79,7 @@ const columns = (first: string) => [
         align: 'end' as const,
         renderCell: (r: Row) => cell(r, key),
     })),
+    costColumn,
     {
         key: 'calls',
         header: 'Calls',
@@ -84,7 +100,7 @@ const shareColumns = (first: string, sum: Totals) => [
     {
         key: 'name',
         header: first,
-        width: proportional(3, { minWidth: 180 }),
+        width: proportional(2, { minWidth: 180 }),
         renderCell: (r: Row) => <div className="usage-name">{r.name}</div>,
     },
     {
@@ -101,6 +117,7 @@ const shareColumns = (first: string, sum: Totals) => [
         align: 'end' as const,
         renderCell: (r: Row) => cell(r, 'total', compact),
     },
+    costColumn,
     {
         key: 'share',
         header: 'Share',
@@ -278,6 +295,15 @@ export default function UsageDashboard({
                             <Text type="supporting" color="secondary">
                                 {calls(sum)}
                             </Text>
+                            {sum.cost !== null && (
+                                <Text type="supporting" color="secondary" className="usage-cost">
+                                    At API prices:{' '}
+                                    <b>
+                                        {sum.unpriced + sum.unavailable > 0 && 'at least '}
+                                        {usd(sum.cost)}
+                                    </b>
+                                </Text>
+                            )}
                         </HStack>
                     </VStack>
                     {events.length === 0 ? (
@@ -472,7 +498,8 @@ export default function UsageDashboard({
                             />
                             <Text type="supporting" color="secondary">
                                 Counts are what providers reported. Calls without counts are listed,
-                                never estimated. Shares use reported tokens only.
+                                never estimated. Shares use reported tokens only. Cost is what the
+                                calls would cost at API prices, for Claude and Codex models only.
                             </Text>
                         </VStack>
                     )}

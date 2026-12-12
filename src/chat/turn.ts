@@ -2,15 +2,20 @@ import { mergeArtifact, type Artifact, type ArtifactSummary } from '../media/art
 import type { Attachment } from './Attachments';
 import type { StreamEvent } from '../serverAccess';
 import type { Op } from '../board/player';
+import { costLine } from '../usage/cost.ts';
 
 export type Usage = {
     input: number;
     output: number;
     cacheRead: number;
+    provider?: string | null;
+    model?: string | null;
     context?: { limit: number; provider: string; model: string | null };
 };
 export type MediaUsage = {
     task: 'diagram' | 'video';
+    provider?: string | null;
+    model?: string | null;
     input: number | null;
     output: number | null;
     cacheRead: number | null;
@@ -97,7 +102,8 @@ export type Suggestions = {
 };
 function taskUsageLine(task: string, calls: (Usage | MediaUsage | null)[]) {
     const reported = calls.filter((u): u is Usage => u?.input != null),
-        missing = calls.length - reported.length;
+        missing = calls.length - reported.length,
+        price = costLine(calls);
     const counts = reported.length
         ? usageLine(
               reported.reduce(
@@ -110,7 +116,12 @@ function taskUsageLine(task: string, calls: (Usage | MediaUsage | null)[]) {
               ),
           )
         : 'not reported';
-    return `${task}: ${counts}${reported.length && missing ? ` · ${missing} ${missing === 1 ? 'call' : 'calls'} not reported` : ''}`;
+    return `${task}: ${counts}${reported.length && missing ? ` · ${missing} ${missing === 1 ? 'call' : 'calls'} not reported` : ''}${price ? ` · ${price}` : ''}`;
+}
+// The whole question's cost at API prices; left out when no call is priced.
+function costTotal(calls: (Usage | MediaUsage | null)[]) {
+    const price = costLine(calls);
+    return price ? [`Total: ${price}`] : [];
 }
 
 // Every media attempt counts under the reply that requested it, even while its job is running.
@@ -128,6 +139,7 @@ export function replyUsageLine(
                 ? [taskUsageLine(task === 'diagram' ? 'Visuals' : 'Videos', calls)]
                 : [];
         }),
+        ...costTotal([reply, ...(suggestion !== undefined ? [suggestion] : []), ...media]),
     ].join(' · ');
 }
 
@@ -155,6 +167,11 @@ export function conversationUsageLine(messages: Message[], suggestions: Suggesti
                 ? [taskUsageLine(task === 'diagram' ? 'Visuals' : 'Videos', calls)]
                 : [];
         }),
+        ...costTotal([
+            ...replies.map((m) => m.usage ?? null),
+            ...calls.map((s) => s.usage ?? null),
+            ...media,
+        ]),
     ].join(' · ');
 }
 // Underline ranges use the same raw UTF-16 offsets as manual selection; only exact slices draw.

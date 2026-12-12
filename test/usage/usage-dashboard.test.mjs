@@ -92,10 +92,11 @@ test('usage dashboard totals, charts and breakdowns agree, never estimate unrepo
     assert.match(text('.usage-total'), /^3\.1k tokens in March/);
     assert.deepEqual(
         [...container.querySelectorAll('.usage-legend b')].map((b) => b.textContent),
-        ['1.8k', '390', '880'],
+        ['1.8k', '390', '880', 'at least $0.01'],
     );
     assert.match(text('.usage-legend'), /Output 390 \(120 reasoning\)/);
     assert.match(text('.usage-legend'), /5 calls, 2 without reported counts/);
+    assert.equal(text('.usage-cost'), 'At API prices: at least $0.01');
     assert.equal(
         container.querySelector('svg[role=group]').getAttribute('aria-label'),
         'Per-period token usage by day. Use arrow keys to read each day.',
@@ -115,8 +116,9 @@ test('usage dashboard totals, charts and breakdowns agree, never estimate unrepo
     );
     assert.equal(models[0].share, '91.9% of reported tokens', '2,820 of 3,070');
     const unreported = models.find((r) => r.cells[0].startsWith('gpt-5'));
-    // Replies, then a dash for tokens and words for the share.
-    assert.deepEqual(unreported.cells.slice(1), ['1', '—', 'No count reported']);
+    assert.equal(models[0].cells[3], '$0.0099');
+    // Replies, then a dash for tokens and cost, and words for the share.
+    assert.deepEqual(unreported.cells.slice(1), ['1', '—', '—', 'No count reported']);
     assert.equal(unreported.share, undefined, 'no share bar for a model with no count');
     assert.equal(unreported.note, 'No count reported');
     await radio('By task');
@@ -158,7 +160,7 @@ test('usage dashboard totals, charts and breakdowns agree, never estimate unrepo
         rows()
             .find((r) => r.cells[0].startsWith('Videos'))
             .cells.slice(1),
-        ['1', '—', 'No count reported'],
+        ['1', '—', '—', 'No count reported'],
     );
     assert.match(
         container.querySelector('table[aria-label="Values for each month"]').textContent,
@@ -167,6 +169,10 @@ test('usage dashboard totals, charts and breakdowns agree, never estimate unrepo
     await radio('By model');
     assert.ok(
         rows().some((r) => r.cells[0].startsWith('Unknown model (saved before attribution)')),
+    );
+    assert.ok(
+        rows().some((r) => r.cells[3] === '—1 not priced'),
+        'counts without a known model show no cost',
     );
 
     // Arrow keys, Home and End move focus between bars and announce their values.
@@ -209,7 +215,7 @@ test('unreported-only ranges show dashes and no estimated bars', async (t) => {
     const unreported = await mount(t, serve([ev(+now, 'chat', 'openai:local', 'qwen3:32b', null)]));
     await unreported.radio('Today');
     assert.match(unreported.text('.usage-total'), /^— tokens today/);
-    assert.deepEqual(unreported.rows()[0].cells.slice(1), ['1', '—', 'No count reported']);
+    assert.deepEqual(unreported.rows()[0].cells.slice(1), ['1', '—', '—', 'No count reported']);
     assert.equal(unreported.container.querySelectorAll('.usage-bar rect[data-series]').length, 0);
     assert.ok(
         unreported

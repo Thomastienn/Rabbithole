@@ -9,6 +9,15 @@ export const usage = {
             .prepare('UPDATE messages SET usage=? WHERE id=?')
             .run(usage && JSON.stringify({ ...usage, at: Date.now() }), id);
     },
+    // The call's provider and model price it; the saved JSON holds only its counts.
+    attributed(id, usage) {
+        return (
+            usage && {
+                ...usage,
+                ...this.db.prepare('SELECT provider,model FROM usage_events WHERE id=?').get(id),
+            }
+        );
+    },
     // One row per call: streamed measurements replace its counts; an unreported finish cannot erase them.
     record(id, task, selection, usage, at = Date.now(), message = null, stage = null, cut = null) {
         if (usage && !validUsage(usage)) usage = null;
@@ -46,20 +55,20 @@ export const usage = {
     videoUsage(conversation, id) {
         return this.db
             .prepare(
-                `SELECT u.stage,u.model,COUNT(*) AS calls,COUNT(u.input) AS reported,
+                `SELECT u.stage,u.provider,u.model,COUNT(*) AS calls,COUNT(u.input) AS reported,
           COALESCE(SUM(u.input),0) AS input,COALESCE(SUM(u.output),0) AS output,COALESCE(SUM(u.cacheRead),0) AS cacheRead,SUM(u.reasoning) AS reasoning,
           MAX(u.ended)-MIN(u.at) AS time
         FROM artifacts a JOIN usage_events u ON u.id LIKE 'video:'||a.attempt||':%'
         WHERE a.conversation=? AND a.id=? AND a.kind='video'
-        GROUP BY u.stage,u.model ORDER BY MIN(u.at),MIN(u.rowid)`,
+        GROUP BY u.stage,u.provider,u.model ORDER BY MIN(u.at),MIN(u.rowid)`,
             )
             .all(conversation, id);
     },
     replyMediaUsage(message) {
         return this.db
             .prepare(
-                `SELECT task,input,output,cacheRead FROM usage_events WHERE message=? AND task IN ('diagram','video')
-      UNION ALL SELECT CASE kind WHEN 'video' THEN 'video' ELSE 'diagram' END,NULL,NULL,NULL
+                `SELECT task,provider,model,input,output,cacheRead FROM usage_events WHERE message=? AND task IN ('diagram','video')
+      UNION ALL SELECT CASE kind WHEN 'video' THEN 'video' ELSE 'diagram' END,NULL,NULL,NULL,NULL,NULL
       FROM artifacts a WHERE message=? AND kind!='discussion' AND NOT EXISTS (SELECT 1 FROM usage_events u
         WHERE u.message=a.message AND (
           (a.kind='video' AND u.id LIKE 'video:'||a.attempt||':%') OR

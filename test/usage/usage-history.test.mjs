@@ -353,6 +353,7 @@ test('video worker attempts record their own reported usage, including failed an
         reasoning = null,
     ) => ({
         stage,
+        provider: 'codex',
         model: 'worker-model',
         calls,
         reported,

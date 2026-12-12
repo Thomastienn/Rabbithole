@@ -394,7 +394,7 @@ test('usage of every model call in a tool turn is summed into the reply and usag
     assert.ok(env.chats().every((c) => c.body.stream_options?.include_usage === true));
     // Only the second round reports reasoning; it is summed into output's share, not added to output.
     const total = { input: 320, output: 35, cacheRead: 100, reasoning: 12 };
-    const { at, ...usage } = env.store.tree(id).messages.at(-1).usage;
+    const { at, provider, model, ...usage } = env.store.tree(id).messages.at(-1).usage;
     assert.deepEqual(usage, total);
     const { events: recorded } = env.store.usageEvents();
     assert.equal(recorded.length, 1);
@@ -420,7 +420,7 @@ test('a tool-free endpoint call asks for usage and records it once', async (t) =
     const [chat] = env.chats();
     assert.equal(chat.body.tools, undefined);
     assert.equal(chat.body.stream_options?.include_usage, true);
-    const { at, ...usage } = env.store.tree(id).messages.at(-1).usage;
+    const { at, provider, model, ...usage } = env.store.tree(id).messages.at(-1).usage;
     assert.deepEqual(usage, { input: 50, output: 7, cacheRead: 0 });
     const { events } = env.store.usageEvents();
     assert.equal(events.length, 1);

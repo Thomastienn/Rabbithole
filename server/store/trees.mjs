@@ -204,7 +204,7 @@ export const trees = {
                             ...(stopped && { stopped }),
                             ...(questions && { questions: JSON.parse(questions) }),
                             ...(memory && { memoryUpdated: true }),
-                            usage: JSON.parse(usage),
+                            usage: this.attributed(`chat:${m.id}`, JSON.parse(usage)),
                             ...(mediaUsage.length && { mediaUsage }),
                         };
                     }),
@@ -223,7 +223,9 @@ export const trees = {
                             this.live(child) ? { ...p, child } : p,
                         ),
                         // Absent when the tutor's notes block supplied them and no call ran.
-                        ...(usage && { usage: JSON.parse(usage) }),
+                        ...(usage && {
+                            usage: this.attributed(`suggestions:${s.message}`, JSON.parse(usage)),
+                        }),
                         groundwork: JSON.parse(groundwork ?? '[]'),
                     })),
                 briefs: this.db

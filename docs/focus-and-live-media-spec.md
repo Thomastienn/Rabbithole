@@ -132,8 +132,7 @@ Visuals appear all at once after a wait, with nothing to watch while they are bu
 
 ### Media usage in chat
 
-- Usage events already record the `diagram` (visuals and diagrams) and `video` tasks. The reply usage line and chat details now also read media usage attributed to the reply (the visual's or video's originating reply message) and show it by task, tokens only.
-- No pricing or dollar amounts.
+- Usage events already record the `diagram` (visuals and diagrams) and `video` tasks. The reply usage line and chat details now also read media usage attributed to the reply (the visual's or video's originating reply message) and show it by task, with its cost at API prices.
 
 ### Progressive visuals
 
@@ -200,7 +199,7 @@ Visuals appear all at once after a wait, with nothing to watch while they are bu
 
 ## Out of Scope
 
-- Dollar pricing or per-model price settings.
+- Per-model price settings.
 - Log files, log levels, log rotation or a log viewer in the app.
 - A JSONL or operation-stream format for visuals.
 - Re-rendering or migrating existing videos.

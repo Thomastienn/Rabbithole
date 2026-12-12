@@ -238,12 +238,16 @@ test('Stop cancels every queued/running visual, preserves ready visuals, starts 
                           mediaUsage: [
                               ...Array.from({ length: 4 }, () => ({
                                   task: 'diagram',
+                                  provider: 'claude',
+                                  model: 'smart',
                                   input: 10,
                                   output: 3,
                                   cacheRead: 2,
                               })),
                               ...Array.from({ length: 3 }, () => ({
                                   task: 'diagram',
+                                  provider: null,
+                                  model: null,
                                   input: null,
                                   output: null,
                                   cacheRead: null,

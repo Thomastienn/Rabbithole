@@ -2,9 +2,11 @@ import { useId, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Text } from '@astryxdesign/core/Text';
 import { request } from '../serverAccess';
+import { cost, costLine, usd } from '../usage/cost';
 
 type Row = {
     stage: string | null;
+    provider: string | null;
     model: string | null;
     calls: number;
     reported: number;
@@ -24,12 +26,17 @@ const STAGE: Record<string, string> = {
     repair: 'Repair',
 };
 
+const price = (r: Row) => {
+    const c = cost(r);
+    return c === null ? '—' : usd(c);
+};
+
 const span = (ms: number) => {
     const s = Math.round(ms / 1000);
     return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 };
 
-// Tokens and time, no prices (spec "Usage record"); fetched when opened, so a closed card costs nothing.
+// Tokens, time and cost at API prices; fetched when opened, so a closed card costs nothing.
 // made: ms from start to playable; null for videos made before it was saved, which show no time line.
 export default function VideoUsage({
     url,
@@ -43,6 +50,15 @@ export default function VideoUsage({
     const id = useId();
     const [rows, setRows] = useState<Row[] | null | 'error'>(null);
     const [open, setOpen] = useState(false);
+    // A row with no reported call has zero counts, not a zero cost.
+    const total =
+        Array.isArray(rows) &&
+        costLine(
+            rows.flatMap((r) => [
+                ...(r.reported ? [r] : []),
+                ...(r.reported < r.calls ? [null] : []),
+            ]),
+        );
     const toggle = async () => {
         setOpen(!open);
         if (open) return;
@@ -66,6 +82,7 @@ export default function VideoUsage({
             {open && (
                 <div id={id}>
                     {made !== null && <Text type="supporting">Made in {span(made)}</Text>}
+                    {total && <Text type="supporting">Cost at API prices: {total}</Text>}
                     {rows === 'error' ? (
                         <Text type="supporting">Token use could not be loaded.</Text>
                     ) : rows && !rows.length ? (
@@ -82,12 +99,13 @@ export default function VideoUsage({
                                         <th>Output</th>
                                         <th>Reasoning</th>
                                         <th>Cached</th>
+                                        <th>Cost</th>
                                         <th>Time</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {rows.map((r) => (
-                                        <tr key={`${r.stage}:${r.model}`}>
+                                        <tr key={`${r.stage}:${r.provider}:${r.model}`}>
                                             <td>
                                                 {r.stage
                                                     ? (STAGE[r.stage] ?? r.stage)
@@ -100,15 +118,21 @@ export default function VideoUsage({
                                                     `, ${r.calls - r.reported} not reported`}
                                             </td>
                                             {r.reported ? (
-                                                [r.input, r.output, r.reasoning, r.cacheRead].map(
-                                                    (n, i) => (
+                                                <>
+                                                    {[
+                                                        r.input,
+                                                        r.output,
+                                                        r.reasoning,
+                                                        r.cacheRead,
+                                                    ].map((n, i) => (
                                                         <td key={i}>
                                                             {n === null ? '—' : n.toLocaleString()}
                                                         </td>
-                                                    ),
-                                                )
+                                                    ))}
+                                                    <td>{price(r)}</td>
+                                                </>
                                             ) : (
-                                                <td colSpan={4}>Not reported</td>
+                                                <td colSpan={5}>Not reported</td>
                                             )}
                                             <td>{r.time === null ? '—' : span(r.time)}</td>
                                         </tr>

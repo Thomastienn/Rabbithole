@@ -339,6 +339,7 @@ test('a finished inline video hides its token breakdown until the ⋯ button ope
             time = null,
         ) => ({
             stage,
+            provider: 'claude',
             model,
             calls,
             reported,
@@ -349,7 +350,7 @@ test('a finished inline video hides its token breakdown until the ⋯ button ope
             time,
         });
         return Response.json([
-            row('plan', 'smart', 2, 2, 1200, 300, 100, 250, 42000),
+            row('plan', 'sonnet', 2, 2, 1200, 300, 100, 250, 42000),
             row('repair', 'chat', 2, 1, 50, 5, 0, null, 372000),
             row('fix', 'chat', 1, 0, 0, 0, 0, null, 0),
             row(null, 'chat', 3, 3, 9, 9, 9),
@@ -384,13 +385,14 @@ test('a finished inline video hides its token breakdown until the ⋯ button ope
             [...tr.children].map((c) => c.textContent),
         ),
         [
-            ['Stage', 'Model', 'Calls', 'Input', 'Output', 'Reasoning', 'Cached', 'Time'],
-            ['Plan', 'smart', '2', '1,200', '300', '250', '100', '42 s'],
-            ['Repair', 'chat', '2, 1 not reported', '50', '5', '—', '0', '6 min 12 s'],
+            ['Stage', 'Model', 'Calls', 'Input', 'Output', 'Reasoning', 'Cached', 'Cost', 'Time'],
+            ['Plan', 'sonnet', '2', '1,200', '300', '250', '100', '$0.0078', '42 s'],
+            ['Repair', 'chat', '2, 1 not reported', '50', '5', '—', '0', '—', '6 min 12 s'],
             ['Fix', 'chat', '1, 1 not reported', 'Not reported', '0 s'],
-            ['Not recorded', 'chat', '3', '9', '9', '—', '9', '—'],
+            ['Not recorded', 'chat', '3', '9', '9', '—', '9', '—', '—'],
         ],
     );
+    assert.match(container.textContent, /Cost at API prices: at least \$0\.0078/);
     await act(async () => more.click());
     assert.equal(container.querySelector('.video-usage table'), null);
     // A video made before times were saved shows no time line.

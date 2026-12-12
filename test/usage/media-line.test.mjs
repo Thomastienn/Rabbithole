@@ -28,6 +28,14 @@ test('reply usage labels every task, sums attempts and keeps missing measurement
     );
 });
 
+test('priced calls add a cost to each task and to the whole question', () => {
+    const sonnet = { provider: 'claude', model: 'sonnet', ...counts };
+    assert.equal(
+        replyUsageLine(sonnet, undefined, [{ task: 'video', ...sonnet }, media[2]]),
+        'Chat: 100 input · 20 output · 3 cache-read tokens · $0.0006 · Visuals: not reported · Videos: 100 input · 20 output · 3 cache-read tokens · $0.0006 · Total: at least $0.0012',
+    );
+});
+
 test('conversation totals include failed and running media, exclude other conversations and preserve the context measurement', () => {
     const messages = [
         { id: 'a', role: 'assistant', status: 'completed', usage: counts, mediaUsage: media },

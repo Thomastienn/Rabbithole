@@ -1,4 +1,6 @@
 // Durable usage history: local-calendar ranges and buckets for the Settings dashboard.
+import { cost } from './cost.ts';
+
 export type UsageEvent = {
     at: number;
     provider: string | null;
@@ -21,6 +23,9 @@ export type Totals = {
     cacheRead: number;
     // Part of output; null when no call in the group reported it.
     reasoning: number | null;
+    // At API prices; null when no call in the group is priced. unpriced counts the reported calls without a price.
+    cost: number | null;
+    unpriced: number;
     calls: number;
     unavailable: number;
 };
@@ -66,11 +71,16 @@ const empty = (): Totals => ({
     output: 0,
     cacheRead: 0,
     reasoning: null,
+    cost: null,
+    unpriced: 0,
     calls: 0,
     unavailable: 0,
 });
 const addReasoning = (t: Totals, r: number | null) => {
     if (r !== null) t.reasoning = (t.reasoning ?? 0) + r;
+};
+const addCost = (t: Totals, c: number | null) => {
+    if (c !== null) t.cost = (t.cost ?? 0) + c;
 };
 const add = (t: Totals, e: UsageEvent) => {
     if (e.input === null) {
@@ -81,6 +91,9 @@ const add = (t: Totals, e: UsageEvent) => {
     t.output += e.output!;
     t.cacheRead += e.cacheRead!;
     addReasoning(t, e.reasoning ?? null);
+    const price = cost(e);
+    addCost(t, price);
+    if (price === null) t.unpriced++;
     t.calls++;
 };
 // Providers report disjoint input, output and cache-read counts, so their sum is the total.
@@ -101,9 +114,17 @@ export function buckets(
     if (cumulative)
         rows.forEach((r, i) => {
             if (!i) return;
-            for (const k of ['input', 'output', 'cacheRead', 'calls', 'unavailable'] as const)
+            for (const k of [
+                'input',
+                'output',
+                'cacheRead',
+                'calls',
+                'unpriced',
+                'unavailable',
+            ] as const)
                 r[k] += rows[i - 1][k];
             addReasoning(r, rows[i - 1].reasoning);
+            addCost(r, rows[i - 1].cost);
         });
     return rows;
 }
